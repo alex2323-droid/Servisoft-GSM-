@@ -7,17 +7,49 @@
     "versionCode": 100,
     "category": "Utility",
     "platform": "Android",
-    "supportedPlatforms": ["Android (.apk)", "Windows PC (.exe)", "macOS (.dmg)", "iPhone / iOS (.ipa & WebClip)"],
+    "supportedPlatforms": [
+      "Android (.apk)",
+      "Windows PC (.exe)",
+      "macOS (.dmg)",
+      "iPhone / iOS (.ipa & WebClip)"
+    ],
+    "website": "https://servisoft-gsm.vercel.app/",
     "githubRepo": "alex2323-droid/Servisoft-GSM-",
     "releaseUrl": "https://github.com/alex2323-droid/Servisoft-GSM-/releases/tag/v0.1.0-beta.1",
+    "latestReleaseUrl": "https://github.com/alex2323-droid/Servisoft-GSM-/releases/latest",
     "releaseKeyword": "Servisoft-GSM-v0.1.0-beta.1",
-    "description": "Centro profesional de herramientas GSM, diagnóstico de placa, firmware, licencias digitales, liberación y desbloqueo autorizado.",
-    "icon": "/assets/aistudio/IMG-20261204-WA0049_35faeed8.jpg",
-    "christmasIcon": "/assets/aistudio/IMG-20261204-WA0050_85ca8531.jpg",
+    "description": "Centro profesional de herramientas GSM, diagnóstico de placa, firmware, licencias digitales, liberación y desbloqueo autorizado con asistente técnico Hermes GSM.",
+    "icon": "https://raw.githubusercontent.com/alex2323-droid/Servisoft-GSM-/main/public/assets/aistudio/IMG-20261204-WA0049_35faeed8.jpg",
+    "christmasIcon": "https://raw.githubusercontent.com/alex2323-droid/Servisoft-GSM-/main/public/assets/aistudio/IMG-20261204-WA0050_85ca8531.jpg",
     "screenshots": [
+      "https://raw.githubusercontent.com/alex2323-droid/Servisoft-GSM-/main/public/orion-store/screenshots/orion_store_captura_1_inicio.png",
+      "https://raw.githubusercontent.com/alex2323-droid/Servisoft-GSM-/main/public/orion-store/screenshots/orion_store_captura_2_herramientas.png",
+      "https://raw.githubusercontent.com/alex2323-droid/Servisoft-GSM-/main/public/orion-store/screenshots/orion_store_captura_3_beta_descargas.png"
+    ],
+    "localScreenshots": [
       "/orion-store/screenshots/orion_store_captura_1_inicio.png",
       "/orion-store/screenshots/orion_store_captura_2_herramientas.png",
       "/orion-store/screenshots/orion_store_captura_3_beta_descargas.png"
-    ]
+    ],
+    "sha256": {
+      "androidApk": "f10a20dd141aa6ea2327e78f5b770a7b573935ea23868399245052c271e3a3ab",
+      "windowsExe": "1db9b35fc1e7d3c6f1c986bc39cf558d095658c97045c780e6bdf88fd9fe1bcb",
+      "macDmg": "93c713f7b1811d2e92385e571a72dcdce8a718c5f3e18163ea037e3d598e5b61",
+      "iosIpa": "c94c9e996e5fdebbb93546b166c6ec830b69ed280d20f489e895bcd59e54249b",
+      "iosWebClip": "bc42947a88f09833643c3fac4bc18b949fe2ff5d932da542e3662b01947e872e"
+    },
+    "legal": {
+      "index": "https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/README.md",
+      "privacyPolicy": "https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/01-politica-de-privacidad.md",
+      "cookiesPolicy": "https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/02-politica-de-cookies.md",
+      "legalNotice": "https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/03-aviso-legal.md",
+      "termsOfUse": "https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/04-terminos-y-condiciones.md",
+      "serviceTerms": "https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/05-condiciones-de-contratacion.md",
+      "refundPolicy": "https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/06-politica-de-devoluciones-y-reembolsos.md",
+      "intellectualProperty": "https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/07-propiedad-intelectual.md",
+      "eula": "https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/08-eula-beta-orion-store.md",
+      "orionStoreCompliance": "https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/09-cumplimiento-orion-store-sha256.md",
+      "permissionsDeclaration": "https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/10-declaracion-permisos-multiplataforma.md"
+    }
   }
 ]

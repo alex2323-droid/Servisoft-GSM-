@@ -189,15 +189,15 @@ export const LEGAL_DOCUMENTS: LegalDocumentItem[] = [
     sections: [
       {
         heading: '1. Permisos en Android (AndroidManifest.xml · SDK 26–35)',
-        body: 'La compilación Android (.apk) solicita únicamente: (a) android.permission.INTERNET para sincronizar el catálogo desde Firestore y conectar con soporte; (b) android.permission.RECORD_AUDIO exclusivamente cuando el técnico activa de forma manual el Traductor de Voz GSM en Vivo; (c) android.permission.REQUEST_INSTALL_PACKAGES únicamente si se gestionan actualizaciones desde Orión Store.',
+        body: 'La compilación Android (.apk) solicita únicamente permisos mínimos de red: (a) android.permission.INTERNET para conectar con la plataforma oficial https://servisoft-gsm.vercel.app/, sincronizar el catálogo y consultar al asistente Hermes GSM; (b) android.permission.ACCESS_NETWORK_STATE para detectar conectividad de red antes de enviar pedidos o abrir enlaces de soporte. No solicita acceso a micrófono, cámara, contactos ni ubicación.',
       },
       {
         heading: '2. Permisos en Windows PC (.exe) y macOS (.dmg)',
-        body: 'Los paquetes de escritorio operan en entorno aislado (sandbox) con acceso de red HTTPS/WSS y acceso opcional a micrófono bajo confirmación explícita del sistema operativo.',
+        body: 'Los paquetes de escritorio operan en entorno aislado (sandbox) con acceso exclusivo de red HTTPS hacia https://servisoft-gsm.vercel.app/ y los enlaces oficiales de GitHub Releases, sin recolección de archivos locales ni telemetría oculta.',
       },
       {
         heading: '3. Permisos y Perfil WebClip en iPhone / iOS (.ipa y .mobileconfig)',
-        body: 'En dispositivos iPhone, el paquete .ipa y el perfil firmado .mobileconfig configuran un contenedor WebClip de pantalla completa sin acceso a datos privados del dispositivo ni seguimiento entre aplicaciones.',
+        body: 'En dispositivos iPhone, el paquete .ipa y el perfil .mobileconfig configuran un acceso directo WebClip de pantalla completa apuntando a https://servisoft-gsm.vercel.app/, sin acceso a datos privados del dispositivo ni seguimiento entre aplicaciones.',
       },
     ],
   },

@@ -9,8 +9,11 @@ const config = {
   webDir: 'dist',
   bundledWebRuntime: false,
   server: {
+    url: 'https://servisoft-gsm.vercel.app/',
+    hostname: 'servisoft-gsm.vercel.app',
     androidScheme: 'https',
     iosScheme: 'capacitor',
+    allowNavigation: ['servisoft-gsm.vercel.app'],
   },
   android: {
     buildOptions: {

@@ -224,42 +224,66 @@ const ORION_STORE_APPS_MANIFEST = [
     versionCode: 100,
     category: 'Utility',
     platform: 'Android / PC / Mac / iOS',
+    website: 'https://servisoft-gsm.vercel.app/',
     githubRepo: 'alex2323-droid/Servisoft-GSM-',
     releaseUrl: 'https://github.com/alex2323-droid/Servisoft-GSM-/releases/tag/v0.1.0-beta.1',
+    latestReleaseUrl: 'https://github.com/alex2323-droid/Servisoft-GSM-/releases/latest',
     releaseKeyword: 'Servisoft-GSM-v0.1.0-beta.1',
     developer: 'Servisoft GSM Engineering Lab',
     license: 'Apache-2.0 / Commercial GSM Suite EULA',
     minSdkVersion: 26,
     targetSdkVersion: 35,
     description:
-      'Suite profesional Beta 0.1 de herramientas GSM, diagnóstico de placa, gestión de firmware, licencias digitales, liberación y desbloqueo con verificación legal.',
-    icon: '/assets/aistudio/IMG-20261204-WA0049_35faeed8.jpg',
-    seasonalIcon: '/assets/aistudio/IMG-20261204-WA0050_85ca8531.jpg',
+      'Suite profesional Beta 0.1 de herramientas GSM, diagnóstico de placa, gestión de firmware, licencias digitales, liberación y desbloqueo con verificación legal y asistente Hermes GSM.',
+    icon: 'https://raw.githubusercontent.com/alex2323-droid/Servisoft-GSM-/main/public/assets/aistudio/IMG-20261204-WA0049_35faeed8.jpg',
+    seasonalIcon: 'https://raw.githubusercontent.com/alex2323-droid/Servisoft-GSM-/main/public/assets/aistudio/IMG-20261204-WA0050_85ca8531.jpg',
     screenshots: [
-      '/orion-store/screenshots/orion_store_captura_1_inicio.png',
-      '/orion-store/screenshots/orion_store_captura_2_herramientas.png',
-      '/orion-store/screenshots/orion_store_captura_3_beta_descargas.png',
+      'https://raw.githubusercontent.com/alex2323-droid/Servisoft-GSM-/main/public/orion-store/screenshots/orion_store_captura_1_inicio.png',
+      'https://raw.githubusercontent.com/alex2323-droid/Servisoft-GSM-/main/public/orion-store/screenshots/orion_store_captura_2_herramientas.png',
+      'https://raw.githubusercontent.com/alex2323-droid/Servisoft-GSM-/main/public/orion-store/screenshots/orion_store_captura_3_beta_descargas.png',
     ],
+    legal: {
+      index: 'https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/README.md',
+      privacyPolicy:
+        'https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/01-politica-de-privacidad.md',
+      cookiesPolicy:
+        'https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/02-politica-de-cookies.md',
+      legalNotice:
+        'https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/03-aviso-legal.md',
+      termsOfUse:
+        'https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/04-terminos-y-condiciones.md',
+      serviceTerms:
+        'https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/05-condiciones-de-contratacion.md',
+      refundPolicy:
+        'https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/06-politica-de-devoluciones-y-reembolsos.md',
+      intellectualProperty:
+        'https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/07-propiedad-intelectual.md',
+      eula: 'https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/08-eula-beta-orion-store.md',
+      orionStoreCompliance:
+        'https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/09-cumplimiento-orion-store-sha256.md',
+      permissionsDeclaration:
+        'https://github.com/alex2323-droid/Servisoft-GSM-/blob/main/docs/legal/10-declaracion-permisos-multiplataforma.md',
+    },
     artifacts: {
       androidApk: {
         fileName: 'Servisoft-GSM-v0.1.0-beta.1-universal.apk',
         arch: 'arm64-v8a / armeabi-v7a / x86_64',
-        sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        sha256: 'f10a20dd141aa6ea2327e78f5b770a7b573935ea23868399245052c271e3a3ab',
       },
       windowsExe: {
         fileName: 'Servisoft-GSM-v0.1.0-beta.1-win64-setup.exe',
         arch: 'Windows 10/11 x64',
-        sha256: '8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4',
+        sha256: '1db9b35fc1e7d3c6f1c986bc39cf558d095658c97045c780e6bdf88fd9fe1bcb',
       },
       macDmg: {
         fileName: 'Servisoft-GSM-v0.1.0-beta.1-macos-universal.dmg',
         arch: 'macOS Apple Silicon (M1/M2/M3/M4) & Intel Universal',
-        sha256: '4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a',
+        sha256: '93c713f7b1811d2e92385e571a72dcdce8a718c5f3e18163ea037e3d598e5b61',
       },
       iosIpa: {
         fileName: 'Servisoft-GSM-v0.1.0-beta.1-ios.ipa',
         arch: 'iOS 16.0+ arm64 & WebClip Profile (.mobileconfig)',
-        sha256: 'ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d',
+        sha256: 'c94c9e996e5fdebbb93546b166c6ec830b69ed280d20f489e895bcd59e54249b',
       },
     },
   },
@@ -310,8 +334,8 @@ async function startServer() {
       status: 'ok',
       service: 'Servisoft GSM Server',
       version: '0.1.0-beta.1',
+      website: 'https://servisoft-gsm.vercel.app/',
       hermesConfigured: Boolean(process.env.GEMINI_API_KEY),
-      liveTranslateConfigured: Boolean(process.env.GEMINI_API_KEY),
     });
   });
 
@@ -846,7 +870,7 @@ async function startServer() {
   // Multi-Platform Beta 0.1 Binary / Installer Package Downloads (.apk, .exe, .dmg, .ipa, .mobileconfig)
   app.get('/api/releases/download/:target', (req, res) => {
     const target = req.params.target.toLowerCase();
-    const appUrl = process.env.APP_URL || `http://${req.headers.host || 'localhost:3000'}`;
+    const appUrl = 'https://servisoft-gsm.vercel.app/';
 
     if (target === 'android' || target === 'apk') {
       const fileName = 'Servisoft-GSM-v0.1.0-beta.1-universal.apk';

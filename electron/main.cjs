@@ -18,10 +18,11 @@ function createMainWindow() {
     },
   });
 
-  if (process.env.ELECTRON_START_URL) {
-    mainWindow.loadURL(process.env.ELECTRON_START_URL);
-  } else {
+  const liveAppUrl = process.env.ELECTRON_START_URL || 'https://servisoft-gsm.vercel.app/';
+  if (process.env.ELECTRON_USE_LOCAL_DIST === 'true') {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+  } else {
+    mainWindow.loadURL(liveAppUrl);
   }
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

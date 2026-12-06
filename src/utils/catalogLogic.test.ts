@@ -120,13 +120,14 @@ test('buildWhatsAppLink formats phone digits and encodes message', () => {
   assert.equal(url, 'https://wa.me/34600000000?text=Hola%20Servisoft%20GSM');
 });
 
-test('validateOrionStoreManifest verifies all Orion Store GitHub requirements and 3 screenshots', () => {
+test('validateOrionStoreManifest verifies all Orion Store GitHub requirements, Vercel URL, and 3 screenshots', () => {
   const check = validateOrionStoreManifest(ORION_STORE_MANIFEST);
   assert.equal(check.valid, true);
   assert.equal(check.errors.length, 0);
   assert.equal(ORION_STORE_MANIFEST.screenshots.length, 3);
   assert.equal(ORION_STORE_MANIFEST.version, '0.1.0-beta.1');
   assert.equal(ORION_STORE_MANIFEST.githubRepo, 'alex2323-droid/Servisoft-GSM-');
+  assert.equal(ORION_STORE_MANIFEST.website, 'https://servisoft-gsm.vercel.app/');
 });
 
 test('BETA_RELEASE_PACKAGES includes Android .apk, Windows .exe, Mac .dmg, and iPhone .ipa with GitHub release URLs', () => {
@@ -140,4 +141,56 @@ test('BETA_RELEASE_PACKAGES includes Android .apk, Windows .exe, Mac .dmg, and i
     );
   }
 });
+
+test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, SHA256SUMS) are present and consistent', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const crypto = await import('node:crypto');
+
+  const root = process.cwd();
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf-8');
+  assert.ok(readme.includes('https://servisoft-gsm.vercel.app/'));
+  assert.ok(readme.includes('orion_store_captura_1_inicio.png'));
+  assert.ok(readme.includes('orion_store_captura_2_herramientas.png'));
+  assert.ok(readme.includes('orion_store_captura_3_beta_descargas.png'));
+
+  const appsJson = JSON.parse(
+    fs.readFileSync(path.join(root, 'public/orion-store/apps.json'), 'utf-8')
+  );
+  assert.equal(appsJson[0].website, 'https://servisoft-gsm.vercel.app/');
+  assert.equal(appsJson[0].screenshots.length, 3);
+  assert.equal(Object.keys(appsJson[0].legal).length, 11);
+
+  const expectedLegalFiles = [
+    'README.md',
+    '01-politica-de-privacidad.md',
+    '02-politica-de-cookies.md',
+    '03-aviso-legal.md',
+    '04-terminos-y-condiciones.md',
+    '05-condiciones-de-contratacion.md',
+    '06-politica-de-devoluciones-y-reembolsos.md',
+    '07-propiedad-intelectual.md',
+    '08-eula-beta-orion-store.md',
+    '09-cumplimiento-orion-store-sha256.md',
+    '10-declaracion-permisos-multiplataforma.md',
+  ];
+  for (const file of expectedLegalFiles) {
+    assert.ok(fs.existsSync(path.join(root, 'docs/legal', file)), `Missing legal doc: ${file}`);
+  }
+
+  for (const pkg of BETA_RELEASE_PACKAGES) {
+    const filePath = path.join(root, 'public/releases/v0.1.0-beta.1', pkg.fileName);
+    assert.ok(fs.existsSync(filePath), `Missing release binary: ${pkg.fileName}`);
+    const digest = crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+    assert.equal(digest, pkg.sha256, `SHA-256 mismatch for ${pkg.fileName}`);
+  }
+
+  const workflow = fs.readFileSync(
+    path.join(root, '.github/workflows/build-native-releases.yml'),
+    'utf-8'
+  );
+  assert.ok(workflow.includes('--latest'));
+  assert.ok(workflow.includes('--prerelease=false'));
+});
+
 

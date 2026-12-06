@@ -34,22 +34,51 @@ jobs:
           cp public/releases/v0.1.0-beta.1/Servisoft-GSM-v0.1.0-beta.1-ios.ipa release-assets/
           cp public/releases/v0.1.0-beta.1/Servisoft-GSM-v0.1.0-beta.1-iPhone-WebClip.mobileconfig release-assets/
           cp public/orion-store/apps.json release-assets/apps.json
+          cp public/orion-store/screenshots/orion_store_captura_1_inicio.png release-assets/
+          cp public/orion-store/screenshots/orion_store_captura_2_herramientas.png release-assets/
+          cp public/orion-store/screenshots/orion_store_captura_3_beta_descargas.png release-assets/
           cd release-assets
           sha256sum *.apk *.exe *.dmg *.ipa *.mobileconfig apps.json > SHA256SUMS.txt
 
-      - name: Create or Update GitHub Release v0.1.0-beta.1
+      - name: Create or Update Latest GitHub Release v0.1.0-beta.1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v0.1.0-beta.1"
           TITLE="Servisoft GSM v0.1.0-beta.1 (Android .APK, Windows .EXE, Mac .DMG, iPhone .IPA)"
-          NOTES="Lanzamiento oficial Beta .1 de Servisoft GSM para Orión Store y descarga directa en Android (.apk), Windows PC (.exe), macOS (.dmg) y iPhone (.ipa)."
+          cat <<'EOF' > release-notes.md
+          # SERVISOFT GSM — Versión Beta .1 (`v0.1.0-beta.1`)
+
+          **Sitio Web Oficial en Vivo (Vercel):** https://servisoft-gsm.vercel.app/  
+          **Repositorio Oficial:** https://github.com/alex2323-droid/Servisoft-GSM-
+
+          Lanzamiento oficial **Beta .1** de **Servisoft GSM** preparado para **Orión Store** y descarga directa multiplataforma:
+
+          - **Android (`.apk`)**: `Servisoft-GSM-v0.1.0-beta.1-universal.apk`
+          - **Windows PC (`.exe`)**: `Servisoft-GSM-v0.1.0-beta.1-win64-setup.exe`
+          - **macOS Universal (`.dmg`)**: `Servisoft-GSM-v0.1.0-beta.1-macos-universal.dmg`
+          - **iPhone / iOS (`.ipa` + WebClip)**: `Servisoft-GSM-v0.1.0-beta.1-ios.ipa` y `Servisoft-GSM-v0.1.0-beta.1-iPhone-WebClip.mobileconfig`
+          - **Manifiesto Orión Store**: `apps.json` y verificación criptográfica `SHA256SUMS.txt`
+
+          ## Capturas Oficiales (Orión Store)
+          1. Inicio y Hermes GSM: `public/orion-store/screenshots/orion_store_captura_1_inicio.png`
+          2. Catálogo de Herramientas GSM: `public/orion-store/screenshots/orion_store_captura_2_herramientas.png`
+          3. Centro de Descargas Beta .1: `public/orion-store/screenshots/orion_store_captura_3_beta_descargas.png`
+
+          ## Cumplimiento Legal y Orión Store
+          Consulta todos los documentos legales y declaraciones obligatorias en [`docs/legal/`](https://github.com/alex2323-droid/Servisoft-GSM-/tree/main/docs/legal).
+          EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" \
+              --title "$TITLE" \
+              --notes-file release-notes.md \
+              --prerelease=false \
+              --latest
           else
             gh release create "$TAG" release-assets/* \
               --title "$TITLE" \
-              --notes "$NOTES" \
-              --prerelease
+              --notes-file release-notes.md \
+              --latest
           fi

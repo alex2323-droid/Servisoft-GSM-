@@ -4,6 +4,7 @@ import {
   GITHUB_REPOSITORY_URL,
   GITHUB_RELEASES_URL,
   SiteConfigRecord,
+  VERCEL_APP_URL,
 } from './catalogLogic';
 
 export interface HermesChatMessage {
@@ -52,6 +53,7 @@ REGLAS DE COMPORTAMIENTO:
 
 DATOS DE CONTACTO Y EMPRESA ACTUALIZADOS:
 - Empresa: ${siteConfig.legalEntityName}
+- Sitio web oficial en vivo: ${VERCEL_APP_URL}
 - WhatsApp oficial: +${siteConfig.whatsappNumber}
 - Correo de soporte: ${siteConfig.contactEmail}
 - Horario de atención: ${siteConfig.businessHours}
