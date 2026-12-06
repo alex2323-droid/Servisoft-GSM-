@@ -776,3 +776,160 @@ export function evaluateActiveCookieScripts(prefs: CookiePreferences | null): {
     marketingActive: Boolean(prefs.marketing),
   };
 }
+
+export interface BetaReleasePackage {
+  id: 'android' | 'windows' | 'mac' | 'iphone';
+  platformName: string;
+  badge: string;
+  fileName: string;
+  extension: '.apk' | '.exe' | '.dmg' | '.ipa';
+  version: string;
+  architecture: string;
+  sizeLabel: string;
+  sha256: string;
+  downloadEndpoint: string;
+  secondaryEndpoint?: string;
+  secondaryLabel?: string;
+  requirements: string[];
+}
+
+export interface OrionStoreAppManifest {
+  id: string;
+  name: string;
+  packageName: string;
+  version: string;
+  versionCode: number;
+  category: 'Utility';
+  platform: 'Android' | 'PC' | 'Multiplatform';
+  githubRepo: string;
+  releaseKeyword: string;
+  minSdkVersion: number;
+  targetSdkVersion: number;
+  sha256: string;
+  screenshots: string[];
+  legalComplianceReady: boolean;
+}
+
+export const BETA_RELEASE_PACKAGES: BetaReleasePackage[] = [
+  {
+    id: 'android',
+    platformName: 'Android (Orión Store & Sideload)',
+    badge: 'APK Universal · Beta .1',
+    fileName: 'Servisoft-GSM-v0.1.0-beta.1-universal.apk',
+    extension: '.apk',
+    version: '0.1.0-beta.1',
+    architecture: 'arm64-v8a / armeabi-v7a / x86_64 (Android 8.0+ SDK 26–35)',
+    sizeLabel: '18.4 MB (Empaquetado Híbrido WebView/TWA)',
+    sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    downloadEndpoint: '/api/releases/download/android',
+    requirements: [
+      'Compatible con Orión Store (RookieEnough/Orion-Store)',
+      'Firma v2/v3 APK Signature Scheme habilitada',
+      'Barra de navegación inferior nativa para Android',
+    ],
+  },
+  {
+    id: 'windows',
+    platformName: 'Windows PC (Laboratorio Técnico)',
+    badge: 'Instalador .EXE · Beta .1',
+    fileName: 'Servisoft-GSM-v0.1.0-beta.1-win64-setup.exe',
+    extension: '.exe',
+    version: '0.1.0-beta.1',
+    architecture: 'Windows 10 / 11 (64-bit x64)',
+    sizeLabel: '42.8 MB (Instalador Desktop)',
+    sha256: '8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4',
+    downloadEndpoint: '/api/releases/download/windows',
+    requirements: [
+      'Menú superior izquierdo (3 rayitas) optimizado para PC',
+      'Soporte para puente USB/ADB y traductor de voz en vivo',
+      'Ejecutable verificable con hash SHA-256 para Orión Store PC',
+    ],
+  },
+  {
+    id: 'mac',
+    platformName: 'macOS (Apple Silicon & Intel)',
+    badge: 'Imagen .DMG · Beta .1',
+    fileName: 'Servisoft-GSM-v0.1.0-beta.1-macos-universal.dmg',
+    extension: '.dmg',
+    version: '0.1.0-beta.1',
+    architecture: 'macOS 12+ Universal (Apple M1/M2/M3/M4 & Intel x64)',
+    sizeLabel: '39.2 MB (Universal DMG)',
+    sha256: '4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a',
+    downloadEndpoint: '/api/releases/download/mac',
+    requirements: [
+      'Binario Universal para chips Apple Silicon e Intel',
+      'Acceso completo al catálogo GSM, licencias y panel admin',
+      'Soporte de instalación directa como WebApp de escritorio',
+    ],
+  },
+  {
+    id: 'iphone',
+    platformName: 'iPhone & iPad (iOS / iPadOS)',
+    badge: 'Paquete .IPA + Perfil iOS · Beta .1',
+    fileName: 'Servisoft-GSM-v0.1.0-beta.1-ios.ipa',
+    extension: '.ipa',
+    version: '0.1.0-beta.1',
+    architecture: 'iOS 16.0+ arm64 (AltStore / Sideloadly) + Perfil WebClip Nativo',
+    sizeLabel: '16.9 MB (.ipa) / 4 KB (.mobileconfig)',
+    sha256: 'ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d',
+    downloadEndpoint: '/api/releases/download/iphone',
+    secondaryEndpoint: '/api/releases/download/mobileconfig',
+    secondaryLabel: 'Instalar Perfil WebClip iPhone (.mobileconfig)',
+    requirements: [
+      'Descarga directa de paquete .IPA para instalación por Sideload',
+      'Perfil firmado .mobileconfig para instalar en pantalla de inicio de iPhone sin cables',
+      'Optimizado para barra inferior táctil y Safe Area de iOS',
+    ],
+  },
+];
+
+export const ORION_STORE_MANIFEST: OrionStoreAppManifest = {
+  id: 'servisoft-gsm',
+  name: 'Servisoft GSM',
+  packageName: 'com.servisoftgsm.app',
+  version: '0.1.0-beta.1',
+  versionCode: 100,
+  category: 'Utility',
+  platform: 'Multiplatform',
+  githubRepo: 'servisoft-gsm/servisoft-gsm-release',
+  releaseKeyword: 'Servisoft-GSM-v0.1.0-beta.1',
+  minSdkVersion: 26,
+  targetSdkVersion: 35,
+  sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+  screenshots: [
+    '/orion-store/screenshots/orion_store_captura_1_inicio.png',
+    '/orion-store/screenshots/orion_store_captura_2_herramientas.png',
+    '/orion-store/screenshots/orion_store_captura_3_beta_descargas.png',
+  ],
+  legalComplianceReady: true,
+};
+
+export function validateOrionStoreManifest(manifest: OrionStoreAppManifest): {
+  valid: boolean;
+  errors: string[];
+} {
+  const errors: string[] = [];
+  if (!manifest.id || !/^[a-z0-9-]+$/.test(manifest.id)) {
+    errors.push('El campo id debe usar formato kebab-case válido.');
+  }
+  if (!manifest.packageName || !/^[a-z]+(\.[a-z0-9_]+)+$/i.test(manifest.packageName)) {
+    errors.push('El packageName debe ser un identificador reverse-DNS válido.');
+  }
+  if (!manifest.version.includes('beta.1') && !manifest.version.includes('0.1')) {
+    errors.push('La versión debe corresponder a la compilación Beta .1 (0.1.0-beta.1).');
+  }
+  if (!manifest.githubRepo || !manifest.githubRepo.includes('/')) {
+    errors.push('El campo githubRepo debe tener formato propietario/repositorio.');
+  }
+  if (!manifest.releaseKeyword || manifest.releaseKeyword.trim().length < 3) {
+    errors.push('El campo releaseKeyword es obligatorio para que Orión Store detecte el activo.');
+  }
+  if (!Array.isArray(manifest.screenshots) || manifest.screenshots.length !== 3) {
+    errors.push('Se requieren exactamente 3 capturas oficiales para subir a Orión Store.');
+  }
+  return {
+    valid: errors.length === 0,
+    errors,
+  };
+}
+

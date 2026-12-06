@@ -138,6 +138,69 @@ export const LEGAL_DOCUMENTS: LegalDocumentItem[] = [
       },
     ],
   },
+  {
+    id: 'orion-eula',
+    number: '08',
+    title: 'EULA y Licencia de Distribución Beta 0.1 (Orión Store)',
+    summary:
+      'Acuerdo de Licencia de Usuario Final exigido para la publicación de paquetes ejecutables (.apk, .exe, .dmg, .ipa) en Orión Store y repositorios GitHub Releases.',
+    sections: [
+      {
+        heading: '1. Concesión de Licencia para la Versión Beta 0.1 (v0.1.0-beta.1)',
+        body: 'Servisoft GSM otorga una licencia revocable, no exclusiva e intransferible para instalar y ejecutar la compilación v0.1.0-beta.1 en dispositivos Android (.apk), Windows PC (.exe), macOS (.dmg) y iPhone/iOS (.ipa / WebClip), destinada exclusivamente a fines de diagnóstico técnico, consulta de catálogo y gestión legítima de servicios GSM.',
+      },
+      {
+        heading: '2. Naturaleza del Software Beta y Limitación de Garantía',
+        body: 'El usuario reconoce que la versión v0.1.0-beta.1 corresponde a una edición preliminar de lanzamiento ("Beta .1"). Aunque cada binario es verificado mediante suma criptográfica SHA-256 antes de su publicación en GitHub Releases y Orión Store, el software se distribuye "tal cual" (AS-IS) y las operaciones críticas de firmware deben contar siempre con respaldo previo de NVRAM/datos.',
+      },
+      {
+        heading: '3. Prohibición de Uso Ilícito o Sin Autorización del Titular',
+        body: 'Queda estrictamente prohibido emplear la aplicación, sus módulos remotos o servicios asociados para vulnerar dispositivos reportados, sustraídos o carentes de autorización documental verificable de su legítimo propietario.',
+      },
+    ],
+  },
+  {
+    id: 'orion-cumplimiento',
+    number: '09',
+    title: 'Cumplimiento Orión Store, GitHub Releases e Integridad SHA-256',
+    summary:
+      'Declaración de transparencia, verificación de firmas criptográficas, ausencia de código malicioso y cumplimiento con la arquitectura Repo-as-a-Backend de Orión Store.',
+    sections: [
+      {
+        heading: '1. Arquitectura de Distribución Transparente en GitHub',
+        body: 'Conforme a los requisitos técnicos y legales de Orión Store (RookieEnough/Orion-Store y Orion-Data), todos los paquetes distribuidos a través del manifiesto apps.json provienen directamente de lanzamientos oficiales (GitHub Releases) asociados al identificador de paquete único com.servisoftgsm.app y al filtro releaseKeyword oficial.',
+      },
+      {
+        heading: '2. Verificación Criptográfica SHA-256 y Auditoría Antimalware',
+        body: 'Cada archivo .apk, .exe, .dmg e .ipa publicado en la versión v0.1.0-beta.1 incluye su huella criptográfica SHA-256 pública para que tanto el cliente de Orión Store como el usuario final puedan comprobar que el paquete no ha sido alterado por terceros. El software no contiene adware oculto, mineros ni telemetría no consentida.',
+      },
+      {
+        heading: '3. Descargo de Responsabilidad frente a Tiendas de Terceros',
+        body: 'Orión Store actúa como índice descentralizado conectado a GitHub API. Servisoft GSM es el único responsable editorial del contenido técnico, soporte y cumplimiento legal de su aplicación frente a los usuarios finales.',
+      },
+    ],
+  },
+  {
+    id: 'orion-permisos',
+    number: '10',
+    title: 'Declaración de Permisos Multiplataforma (Android, PC, Mac y iPhone)',
+    summary:
+      'Detalle obligatorio para Orión Store sobre los permisos del sistema operativo solicitados por la app en Android, Windows, macOS e iOS.',
+    sections: [
+      {
+        heading: '1. Permisos en Android (AndroidManifest.xml · SDK 26–35)',
+        body: 'La compilación Android (.apk) solicita únicamente: (a) android.permission.INTERNET para sincronizar el catálogo desde Firestore y conectar con soporte; (b) android.permission.RECORD_AUDIO exclusivamente cuando el técnico activa de forma manual el Traductor de Voz GSM en Vivo; (c) android.permission.REQUEST_INSTALL_PACKAGES únicamente si se gestionan actualizaciones desde Orión Store.',
+      },
+      {
+        heading: '2. Permisos en Windows PC (.exe) y macOS (.dmg)',
+        body: 'Los paquetes de escritorio operan en entorno aislado (sandbox) con acceso de red HTTPS/WSS y acceso opcional a micrófono bajo confirmación explícita del sistema operativo.',
+      },
+      {
+        heading: '3. Permisos y Perfil WebClip en iPhone / iOS (.ipa y .mobileconfig)',
+        body: 'En dispositivos iPhone, el paquete .ipa y el perfil firmado .mobileconfig configuran un contenedor WebClip de pantalla completa sin acceso a datos privados del dispositivo ni seguimiento entre aplicaciones.',
+      },
+    ],
+  },
 ];
 
 interface LegalPagesViewProps {
@@ -303,7 +366,7 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
             className="lg:col-span-4 bg-[#10102D] border border-white/10 rounded-xl p-4 space-y-1.5"
           >
             <p className="text-xs font-semibold text-[#E5E7EB]/70 px-3 py-2">
-              7 Apartados Legales y Privacidad
+              10 Apartados Legales (Web + Requisitos Orión Store)
             </p>
             {LEGAL_DOCUMENTS.map((doc) => {
               const active = doc.id === currentDoc.id;

@@ -1,0 +1,22 @@
+[
+  {
+    "id": "servisoft-gsm",
+    "name": "Servisoft GSM",
+    "packageName": "com.servisoftgsm.app",
+    "version": "0.1.0-beta.1",
+    "versionCode": 100,
+    "category": "Utility",
+    "platform": "Android",
+    "supportedPlatforms": ["Android (.apk)", "Windows PC (.exe)", "macOS (.dmg)", "iPhone / iOS (.ipa & WebClip)"],
+    "githubRepo": "servisoft-gsm/servisoft-gsm-release",
+    "releaseKeyword": "Servisoft-GSM-v0.1.0-beta.1",
+    "description": "Centro profesional de herramientas GSM, diagnóstico de placa, firmware, licencias digitales, liberación y desbloqueo autorizado.",
+    "icon": "/assets/aistudio/IMG-20261204-WA0049_35faeed8.jpg",
+    "christmasIcon": "/assets/aistudio/IMG-20261204-WA0050_85ca8531.jpg",
+    "screenshots": [
+      "/orion-store/screenshots/orion_store_captura_1_inicio.png",
+      "/orion-store/screenshots/orion_store_captura_2_herramientas.png",
+      "/orion-store/screenshots/orion_store_captura_3_beta_descargas.png"
+    ]
+  }
+]

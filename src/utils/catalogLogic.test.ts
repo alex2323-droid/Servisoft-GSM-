@@ -7,7 +7,11 @@ import {
   sanitizeCatalogPayload,
   buildWhatsAppLink,
   evaluateActiveCookieScripts,
+  BETA_RELEASE_PACKAGES,
+  ORION_STORE_MANIFEST,
+  validateOrionStoreManifest,
 } from './catalogLogic';
+import { getAutomaticSeasonalLogoMode } from '../components/ServisoftLogo';
 
 test('filterCatalogItems filters tools by category and search query accurately', () => {
   const allTools = filterCatalogItems(INITIAL_CATALOG_ITEMS, 'tool', 'Todas', '');
@@ -115,3 +119,17 @@ test('buildWhatsAppLink formats phone digits and encodes message', () => {
   const url = buildWhatsAppLink('+34 600-000-000', 'Hola Servisoft GSM');
   assert.equal(url, 'https://wa.me/34600000000?text=Hola%20Servisoft%20GSM');
 });
+
+test('validateOrionStoreManifest verifies all Orion Store GitHub requirements and 3 screenshots', () => {
+  const check = validateOrionStoreManifest(ORION_STORE_MANIFEST);
+  assert.equal(check.valid, true);
+  assert.equal(check.errors.length, 0);
+  assert.equal(ORION_STORE_MANIFEST.screenshots.length, 3);
+  assert.equal(ORION_STORE_MANIFEST.version, '0.1.0-beta.1');
+});
+
+test('BETA_RELEASE_PACKAGES includes Android .apk, Windows .exe, Mac .dmg, and iPhone .ipa', () => {
+  const extensions = BETA_RELEASE_PACKAGES.map((p) => p.extension);
+  assert.deepEqual(extensions, ['.apk', '.exe', '.dmg', '.ipa']);
+});
+
