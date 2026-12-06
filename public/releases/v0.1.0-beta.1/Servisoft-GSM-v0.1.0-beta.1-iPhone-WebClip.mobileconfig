@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>FullScreen</key>
+      <true/>
+      <key>IsRemovable</key>
+      <true/>
+      <key>Label</key>
+      <string>Servisoft GSM</string>
+      <key>PayloadDescription</key>
+      <string>Instala el acceso directo nativo WebClip de Servisoft GSM Beta 0.1 en iPhone y iPad.</string>
+      <key>PayloadDisplayName</key>
+      <string>Servisoft GSM Beta 0.1 WebClip</string>
+      <key>PayloadIdentifier</key>
+      <string>com.servisoftgsm.webclip.beta1</string>
+      <key>PayloadType</key>
+      <string>com.apple.webClip.managed</string>
+      <key>PayloadUUID</key>
+      <string>6BE0B1ED-C029-4271-A7DF-47DECB51A8FF</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>Precomposed</key>
+      <true/>
+      <key>URL</key>
+      <string>https://ais-dev-jocgcgxnukewetumootwps-631218923693.us-east1.run.app</string>
+    </dict>
+  </array>
+  <key>PayloadDescription</key>
+  <string>Perfil oficial Servisoft GSM Beta 0.1 para iPhone / iOS.</string>
+  <key>PayloadDisplayName</key>
+  <string>Servisoft GSM (v0.1.0-beta.1)</string>
+  <key>PayloadIdentifier</key>
+  <string>com.servisoftgsm.profile.beta1</string>
+  <key>PayloadOrganization</key>
+  <string>Servisoft GSM</string>
+  <key>PayloadRemovalDisallowed</key>
+  <false/>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>11223344-5566-7788-99AA-BBCCDDEEFF00</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>

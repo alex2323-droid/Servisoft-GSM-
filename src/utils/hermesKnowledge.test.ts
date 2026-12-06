@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { INITIAL_CATALOG_ITEMS, INITIAL_SITE_CONFIG, CatalogItemRecord } from './catalogLogic';
+import { buildHermesSystemInstruction, sanitizeChatHistory } from './hermesKnowledge';
+
+test('buildHermesSystemInstruction dynamically reflects newly added and edited services', () => {
+  const customService: CatalogItemRecord = {
+    id: 'srv-custom-microsoldering',
+    itemType: 'service',
+    title: 'Microsoldadura de Baseband e IC de Carga',
+    category: 'Laboratorio Avanzado',
+    description: 'Reballing profesional de baseband y reemplazo de PMIC con garantía de taller.',
+    features: ['Microscopio trinocular', 'Pruebas de consumo en fuente'],
+    priceLabel: '45.00 USD',
+    durationLabel: '24 horas',
+    availability: 'available',
+    ctaMode: 'service',
+    isDemo: false,
+    isPublic: true,
+    authorId: 'ServisoftGSM',
+  };
+
+  const updatedItems = [customService, ...INITIAL_CATALOG_ITEMS];
+  const prompt = buildHermesSystemInstruction(updatedItems, {
+    ...INITIAL_SITE_CONFIG,
+    whatsappNumber: '5215551234567',
+  });
+
+  assert.ok(prompt.includes('Hermes GSM'));
+  assert.ok(prompt.includes('Microsoldadura de Baseband e IC de Carga'));
+  assert.ok(prompt.includes('45.00 USD'));
+  assert.ok(prompt.includes('5215551234567'));
+  assert.ok(prompt.includes('https://github.com/alex2323-droid/Servisoft-GSM-'));
+});
+
+test('sanitizeChatHistory trims invalid entries and bounds conversation length', () => {
+  const raw = [
+    { role: 'user', text: '  Hola Hermes  ' },
+    { role: 'system', text: 'should be stripped' },
+    { role: 'model', text: 'Hola, ¿en qué puedo ayudarte?' },
+    { role: 'user', text: '' },
+  ];
+
+  const cleaned = sanitizeChatHistory(raw, 10);
+  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned[0].text, 'Hola Hermes');
+  assert.equal(cleaned[1].role, 'model');
+});

@@ -4,21 +4,31 @@
   :root {
     --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
+    --surface-canvas: #080914;
+    --surface-elevated: #0E1028;
+    --surface-navy: #10102D;
+    --accent-primary: #3535D9;
+    --accent-hover: #2929B8;
+    --text-primary: #FFFFFF;
+    --text-secondary: #E5E7EB;
+    --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   html {
     scroll-behavior: smooth;
-    background-color: #080914;
-    color: #FFFFFF;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
     font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
   }
 
   body {
-    background-color: #080914;
-    color: #FFFFFF;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
     overflow-x: hidden;
     letter-spacing: 0.01em;
+    font-size: 16px;
+    line-height: 1.6;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -26,8 +36,33 @@
     text-wrap: balance;
   }
 
-  .font-mono-tabular {
-    font-family: var(--font-mono);
+  .font-mono-tabular,
+  .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  .hero-atmosphere {
+    background:
+      radial-gradient(ellipse 80% 55% at 50% -10%, rgba(53, 53, 217, 0.34), transparent 72%),
+      linear-gradient(180deg, #10102D 0%, #080914 68%);
+  }
+
+  .transition-snappy {
+    transition-property: color, background-color, border-color, opacity, transform;
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-snappy);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

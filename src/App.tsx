@@ -21,7 +21,6 @@ import {
   Clock,
   Mail,
   Sliders,
-  Languages,
   UserCheck,
   ArrowRight,
   Menu,
@@ -31,6 +30,9 @@ import {
   Home,
   Download,
   FileText,
+  User as UserIcon,
+  LogOut,
+  Bot,
 } from 'lucide-react';
 import {
   onAuthStateChanged,
@@ -69,13 +71,16 @@ import {
   buildWhatsAppLink,
   evaluateActiveCookieScripts,
 } from './utils/catalogLogic';
+import { PublicUserAccount } from './utils/authLogic';
 import { ServisoftLogoMark } from './components/ServisoftLogo';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CookieConsentSystem } from './components/CookieConsentSystem';
 import { LegalPagesView, LEGAL_DOCUMENTS } from './components/LegalPagesModal';
-import { LiveTranslatorModal } from './components/LiveTranslatorModal';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { OrionStoreBetaView } from './components/OrionStoreBetaView';
+import { AuthModal } from './components/AuthModal';
+import { HermesGsmChat } from './components/HermesGsmChat';
+import { ServiceOrderModal } from './components/ServiceOrderModal';
 
 export type AppSectionId =
   | 'inicio'
@@ -92,7 +97,6 @@ interface NavSectionItem {
   label: string;
   shortLabel: string;
   description: string;
-  badge?: string;
   icon: React.ComponentType<{ className?: string }>;
 }
 
@@ -101,21 +105,21 @@ export const APP_SECTIONS: NavSectionItem[] = [
     id: 'inicio',
     label: 'Inicio',
     shortLabel: 'Inicio',
-    description: 'Portada principal, identidad visual y resumen de soluciones GSM.',
+    description: 'Portada principal y resumen de soluciones profesionales GSM.',
     icon: Home,
   },
   {
     id: 'herramientas',
     label: 'Herramientas',
     shortLabel: 'Herramientas',
-    description: 'Catálogo de 7 categorías: GSM, FRP, diagnóstico, firmware y taller.',
+    description: 'Catálogo de software GSM, FRP, diagnóstico, firmware y taller.',
     icon: Wrench,
   },
   {
     id: 'servicios',
     label: 'Servicios',
     shortLabel: 'Servicios',
-    description: '9 servicios especializados con verificación obligatoria de titularidad.',
+    description: 'Servicios técnicos especializados con verificación legal de titularidad.',
     icon: ShieldCheck,
   },
   {
@@ -134,17 +138,16 @@ export const APP_SECTIONS: NavSectionItem[] = [
   },
   {
     id: 'orion-beta',
-    label: 'App Beta .1 / Orión Store',
+    label: 'App Beta .1',
     shortLabel: 'Beta .1',
-    description: 'Descargas .APK, .EXE, .DMG, .IPA, 3 capturas y requisitos GitHub.',
-    badge: 'v0.1.0-beta.1',
+    description: 'Descarga directa para Android, Windows PC, Mac y iPhone.',
     icon: Download,
   },
   {
     id: 'faq',
     label: 'Preguntas frecuentes',
     shortLabel: 'FAQ',
-    description: 'Respuestas rápidas sobre licencias, liberación, pagos y soporte.',
+    description: 'Respuestas claras sobre licencias, liberación, pagos y soporte.',
     icon: HelpCircle,
   },
   {
@@ -165,67 +168,67 @@ const FAQ_ITEMS = [
     id: 'faq-1',
     question: '¿Qué servicios ofrece Servisoft GSM?',
     answer:
-      'Ofrecemos un ecosistema integral para técnicos y laboratorios de telefonía móvil: catálogo de herramientas GSM y de diagnóstico, licencias originales, activaciones y créditos de servidor, reparación de sistema operativo, actualización de firmware, soluciones FRP autorizadas y liberación de dispositivos con verificación de titularidad.',
+      'Ofrecemos un ecosistema integral para técnicos y laboratorios de telefonía móvil: herramientas GSM y de diagnóstico, licencias originales, activaciones y créditos de servidor, reparación de sistema operativo, actualización de firmware, soluciones FRP autorizadas y liberación de dispositivos con verificación de titularidad.',
   },
   {
     id: 'faq-2',
     question: '¿Cómo puedo adquirir una licencia?',
     answer:
-      'Entra al apartado de Licencias desde la barra inferior o el menú superior izquierdo (3 rayitas), selecciona la licencia o paquete de créditos, pulsa en "Comprar o Solicitar" e introduce los datos de tu cuenta o número de serie (S/N) del dongle/box.',
+      'Abre el menú superior de 3 rayitas, entra al apartado de Licencias, selecciona la licencia o paquete de créditos, pulsa en "Comprar o solicitar" y deja tu número de WhatsApp y correo electrónico donde recibirás tu activación.',
   },
   {
     id: 'faq-3',
     question: '¿Dónde descargo la versión Beta .1 para Android, PC, Mac y iPhone?',
     answer:
-      'En el apartado "App Beta .1 / Orión Store" encontrarás los paquetes listos para descargar: .APK para Android, .EXE para Windows PC, .DMG para Mac y .IPA / perfil WebClip (.mobileconfig) para iPhone, junto con el manifiesto apps.json para Orión Store en GitHub.',
+      'En el apartado "App Beta .1" encontrarás la descarga directa para Android (.apk), Windows PC (.exe), Mac (.dmg) y iPhone (.ipa), junto con el enlace directo a los Releases oficiales en GitHub.',
   },
   {
     id: 'faq-4',
     question: '¿Cómo solicito un servicio de liberación?',
     answer:
-      'En el apartado de Servicios, elige "Liberación de teléfonos móviles" o el servicio técnico requerido y pulsa "Solicitar información por WhatsApp" o utiliza el formulario de contacto. Deberás indicar modelo, operador de origen y confirmar documentalmente la propiedad o autorización legítima sobre el dispositivo.',
+      'En el apartado de Servicios, elige el servicio técnico requerido, pulsa "Adquirir servicio" y deja tu número de WhatsApp, tu correo electrónico y la confirmación de propiedad o autorización legítima sobre el dispositivo.',
   },
   {
     id: 'faq-5',
-    question: '¿Ofrecen soporte técnico?',
+    question: '¿Ofrecen soporte técnico y asistente inteligente?',
     answer:
-      'Sí. Nuestro equipo brinda soporte técnico especializado para la instalación de herramientas, configuración de controladores USB firmados, resolución de errores de conexión y orientación sobre compatibilidad de binarios y firmware.',
+      'Sí. Nuestro equipo brinda soporte técnico especializado y además cuentas con Hermes GSM, nuestro asistente interactivo que responde en tiempo real sobre todos los servicios, herramientas y licencias vigentes.',
   },
   {
     id: 'faq-6',
     question: '¿Cómo puedo contactar con un asesor?',
     answer:
-      'Puedes comunicarte de forma inmediata pulsando cualquiera de los botones destacados de WhatsApp, enviando un mensaje desde el apartado de Contacto o escribiendo a nuestro correo electrónico oficial dentro del horario de atención.',
+      'Puedes comunicarte de forma inmediata pulsando el botón de WhatsApp, conversando con Hermes GSM o enviando una consulta validada desde el apartado de Contacto.',
   },
 ];
 
 const ADVANTAGES_LIST = [
   {
-    number: '01',
-    title: 'Soluciones especializadas',
+    id: 'soluciones',
+    title: 'Soluciones pensadas para laboratorio',
     description:
-      'Catálogo enfocado exclusivamente en las necesidades reales del laboratorio y servicio técnico de telefonía móvil: banda base, firmware, diagnóstico y mantenimiento lógico.',
+      'Catálogo enfocado en las tareas reales del servicio técnico móvil: banda base, firmware, diagnóstico de placa y recuperación lógica.',
     icon: Cpu,
   },
   {
-    number: '02',
-    title: 'Herramientas actualizadas',
+    id: 'herramientas',
+    title: 'Software y binarios siempre vigentes',
     description:
-      'Acceso a versiones vigentes, notas de compatibilidad de parches de seguridad y paquetes verificados para arquitecturas modernas.',
+      'Acceso a versiones actuales, notas de compatibilidad de parches de seguridad y paquetes verificados para arquitecturas modernas.',
     icon: Server,
   },
   {
-    number: '03',
-    title: 'Atención personalizada',
+    id: 'atencion',
+    title: 'Asesoría directa antes de invertir',
     description:
-      'Asesoramiento directo por WhatsApp y canales técnicos para elegir la licencia, activación o procedimiento adecuado antes de realizar tu inversión.',
+      'Acompañamiento por WhatsApp y mediante Hermes GSM para elegir la licencia, activación o procedimiento adecuado para cada equipo.',
     icon: UserCheck,
   },
   {
-    number: '04',
-    title: 'Soporte técnico',
+    id: 'soporte',
+    title: 'Soporte en configuración y drivers',
     description:
-      'Acompañamiento especializado en configuración de controladores, solución de errores de comunicación y puesta en marcha de herramientas.',
+      'Asistencia en instalación de controladores USB firmados, solución de errores de conexión y puesta en marcha de herramientas.',
     icon: Wrench,
   },
 ];
@@ -241,15 +244,20 @@ function getToolIcon(category: string) {
 }
 
 export function ServisoftApp() {
-  // Auth & Firestore State
+  // Firebase Auth & Custom Username/Password Session (Token stored strictly in React memory)
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [account, setAccount] = useState<PublicUserAccount | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+
+  // Live Catalog & Site Config State
   const [catalogItems, setCatalogItems] = useState<CatalogItemRecord[]>(INITIAL_CATALOG_ITEMS);
   const [siteConfig, setSiteConfig] = useState<SiteConfigRecord>(INITIAL_SITE_CONFIG);
 
-  // Active Section ("Apartado") & Navigation Drawer ("3 rayitas")
+  // Active Section ("Apartado"), Navigation Drawer ("3 rayitas"), and Header Scroll Separation
   const [activeSection, setActiveSection] = useState<AppSectionId>('inicio');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
 
   // Filters & Search
   const [toolCategory, setToolCategory] = useState<string>('Todas');
@@ -261,13 +269,12 @@ export function ServisoftApp() {
   // Modals & Overlays
   const [activeLegalPageId, setActiveLegalPageId] = useState<string | null>(null);
   const [selectedDetailItem, setSelectedDetailItem] = useState<CatalogItemRecord | null>(null);
-  const [checkoutItem, setCheckoutItem] = useState<CatalogItemRecord | null>(null);
-  const [checkoutSerial, setCheckoutSerial] = useState<string>('');
-  const [checkoutEmail, setCheckoutEmail] = useState<string>('');
-  const [checkoutSubmitted, setCheckoutSubmitted] = useState(false);
+  const [orderItem, setOrderItem] = useState<CatalogItemRecord | null>(null);
   const [openFaqId, setOpenFaqId] = useState<string>('faq-1');
   const [isAdminOpen, setIsAdminOpen] = useState(false);
-  const [isTranslatorOpen, setIsTranslatorOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [isHermesOpen, setIsHermesOpen] = useState(false);
 
   // Cookie Consent State
   const [cookiePrefs, setCookiePrefs] = useState<CookiePreferences | null>(() => {
@@ -294,6 +301,8 @@ export function ServisoftApp() {
   const [diagImgFailed, setDiagImgFailed] = useState(false);
   const [licImgFailed, setLicImgFailed] = useState(false);
 
+  const isAdminAccount = account?.role === 'admin';
+
   const navigateToSection = (sectionId: AppSectionId) => {
     setActiveLegalPageId(null);
     setActiveSection(sectionId);
@@ -301,7 +310,42 @@ export function ServisoftApp() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Track Auth State
+  // Detect scroll for clean header surface separation
+  useEffect(() => {
+    const handleScroll = () => setIsScrolled(window.scrollY > 12);
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  // Load latest catalog & site config from server store (keeps web and Hermes GSM in sync)
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/catalog')
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            catalogItems?: CatalogItemRecord[];
+            siteConfig?: SiteConfigRecord;
+          } | null
+        ) => {
+          if (cancelled || !data) return;
+          if (Array.isArray(data.catalogItems) && data.catalogItems.length > 0) {
+            setCatalogItems(data.catalogItems);
+          }
+          if (data.siteConfig) {
+            setSiteConfig((prev) => ({ ...prev, ...data.siteConfig }));
+          }
+        }
+      )
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Track Firebase Auth State
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -310,7 +354,7 @@ export function ServisoftApp() {
     return () => unsub();
   }, []);
 
-  // Subscribe to public Firestore catalog_items & site_configs
+  // Subscribe to public Firestore catalog_items & site_configs (merges cloud updates if present)
   useEffect(() => {
     if (!authReady) return;
 
@@ -319,36 +363,38 @@ export function ServisoftApp() {
       qCatalog,
       (snapshot) => {
         if (!snapshot.empty) {
-          const remoteMap = new Map<string, CatalogItemRecord>();
-          INITIAL_CATALOG_ITEMS.forEach((item) => remoteMap.set(item.id, item));
-          snapshot.docs.forEach((docSnap) => {
-            const d = docSnap.data();
-            const existingSeed = remoteMap.get(docSnap.id);
-            remoteMap.set(docSnap.id, {
-              id: docSnap.id,
-              itemType: d.itemType,
-              title: d.title,
-              category: d.category,
-              description: d.description,
-              features: existingSeed?.features || [
-                'Ficha sincronizada con Firestore',
-                'Contenido editable desde el Panel Admin',
-              ],
-              priceLabel: d.priceLabel,
-              durationLabel: d.durationLabel,
-              availability: d.availability,
-              ctaMode:
-                d.itemType === 'license'
-                  ? 'license'
-                  : d.itemType === 'tutorial'
-                  ? 'guide'
-                  : 'service',
-              isDemo: d.isDemo,
-              isPublic: d.isPublic,
-              authorId: d.authorId,
+          setCatalogItems((prevItems) => {
+            const merged = new Map<string, CatalogItemRecord>();
+            prevItems.forEach((item) => merged.set(item.id, item));
+            snapshot.docs.forEach((docSnap) => {
+              const d = docSnap.data();
+              const existingSeed = merged.get(docSnap.id);
+              merged.set(docSnap.id, {
+                id: docSnap.id,
+                itemType: d.itemType,
+                title: d.title,
+                category: d.category,
+                description: d.description,
+                features: existingSeed?.features || [
+                  'Ficha sincronizada con Firestore',
+                  'Contenido editable desde el Panel Admin',
+                ],
+                priceLabel: d.priceLabel,
+                durationLabel: d.durationLabel,
+                availability: d.availability,
+                ctaMode:
+                  d.itemType === 'license'
+                    ? 'license'
+                    : d.itemType === 'tutorial'
+                    ? 'guide'
+                    : 'service',
+                isDemo: d.isDemo,
+                isPublic: d.isPublic,
+                authorId: d.authorId,
+              });
             });
+            return Array.from(merged.values());
           });
-          setCatalogItems(Array.from(remoteMap.values()));
         }
       },
       (err) => {
@@ -396,6 +442,17 @@ export function ServisoftApp() {
 
   const activeCookieState = evaluateActiveCookieScripts(cookiePrefs);
 
+  const handleAuthenticated = (token: string, loggedAccount: PublicUserAccount) => {
+    setAuthToken(token);
+    setAccount(loggedAccount);
+  };
+
+  const handleAccountLogout = () => {
+    setAuthToken(null);
+    setAccount(null);
+    setIsAdminOpen(false);
+  };
+
   const handleGoogleSignIn = async () => {
     try {
       await signInWithPopup(auth, googleProvider);
@@ -413,10 +470,32 @@ export function ServisoftApp() {
   };
 
   const handleSaveCatalogItem = async (item: CatalogItemRecord, _isNew: boolean) => {
-    setCatalogItems((prev) => {
-      const exists = prev.some((i) => i.id === item.id);
-      return exists ? prev.map((i) => (i.id === item.id ? item : i)) : [item, ...prev];
+    if (!authToken || !isAdminAccount) {
+      throw new Error('Debes iniciar sesión como ServisoftGSM para editar el catálogo.');
+    }
+
+    const res = await fetch('/api/catalog', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify(item),
     });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(typeof data.error === 'string' ? data.error : 'No se pudo guardar el elemento.');
+    }
+
+    if (Array.isArray(data.catalogItems)) {
+      setCatalogItems(data.catalogItems);
+    } else {
+      setCatalogItems((prev) => {
+        const exists = prev.some((i) => i.id === item.id);
+        return exists ? prev.map((i) => (i.id === item.id ? item : i)) : [item, ...prev];
+      });
+    }
 
     if (user) {
       const path = `catalog_items/${item.id}`;
@@ -442,7 +521,27 @@ export function ServisoftApp() {
   };
 
   const handleDeleteCatalogItem = async (itemId: string) => {
-    setCatalogItems((prev) => prev.filter((i) => i.id !== itemId));
+    if (!authToken || !isAdminAccount) {
+      throw new Error('Debes iniciar sesión como ServisoftGSM para eliminar elementos.');
+    }
+
+    const res = await fetch(`/api/catalog/${encodeURIComponent(itemId)}`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+      },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(typeof data.error === 'string' ? data.error : 'No se pudo eliminar.');
+    }
+
+    if (Array.isArray(data.catalogItems)) {
+      setCatalogItems(data.catalogItems);
+    } else {
+      setCatalogItems((prev) => prev.filter((i) => i.id !== itemId));
+    }
+
     if (user) {
       const path = `catalog_items/${itemId}`;
       try {
@@ -454,7 +553,27 @@ export function ServisoftApp() {
   };
 
   const handleSaveSiteConfig = async (updated: SiteConfigRecord) => {
-    setSiteConfig(updated);
+    if (!authToken || !isAdminAccount) {
+      throw new Error('Debes iniciar sesión como ServisoftGSM para editar la configuración.');
+    }
+
+    const res = await fetch('/api/site-config', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify(updated),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        typeof data.error === 'string' ? data.error : 'No se pudo guardar la configuración.'
+      );
+    }
+
+    setSiteConfig(data.siteConfig || updated);
+
     if (user) {
       const path = 'site_configs/default_config';
       try {
@@ -533,9 +652,6 @@ export function ServisoftApp() {
     tutorialSearch
   );
 
-  const currentSectionObj =
-    APP_SECTIONS.find((s) => s.id === activeSection) || APP_SECTIONS[0];
-
   // If user is viewing one of the 10 independent legal pages (7 Web + 3 Orion Store)
   if (activeLegalPageId) {
     return (
@@ -548,7 +664,7 @@ export function ServisoftApp() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onBackToMain={() => setActiveLegalPageId(null)}
-          onUpdateSiteConfig={handleSaveSiteConfig}
+          onUpdateSiteConfig={isAdminAccount ? handleSaveSiteConfig : undefined}
         />
         <CookieConsentSystem
           preferences={cookiePrefs}
@@ -563,68 +679,77 @@ export function ServisoftApp() {
   }
 
   return (
-    <div className="min-h-screen bg-[#080914] text-white flex flex-col pb-20 selection:bg-[#3535D9] selection:text-white">
-      {/* ENCABEZADO (HEADER) - Top-Left 3-Line Menu ("3 rayitas") for PC & Mobile + Official Brand Logo */}
-      <header className="sticky top-0 z-40 bg-[#080914]/95 backdrop-blur-md border-b border-white/10">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 h-16">
-          {/* Zone 1 (Top-Left): 3-Line Button ("3 rayitas") + Official Logo Lockup */}
-          <div className="flex items-center gap-3 shrink-0">
+    <div className="min-h-screen bg-[#080914] text-white flex flex-col selection:bg-[#3535D9] selection:text-white">
+      {/* HEADER: Top-left 3-Line Menu ("3 rayitas") + Brand + Account Access */}
+      <header
+        className={`fixed top-0 inset-x-0 z-40 transition-snappy ${
+          isScrolled
+            ? 'bg-[#080914]/92 backdrop-blur-md border-b border-white/10'
+            : 'bg-transparent border-b border-transparent'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-6 lg:px-8 h-16">
+          {/* Left: Top-left 3-Line Menu ("3 rayitas") + Dominant Brand Lockup */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink">
             <button
               type="button"
               onClick={() => setDrawerOpen(!drawerOpen)}
               aria-label="Abrir menú de apartados (3 rayitas)"
               aria-expanded={drawerOpen}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-[#10102D] hover:bg-[#3535D9] text-white border border-[#3535D9]/60 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/5 hover:bg-[#3535D9] text-white border border-white/15 transition-snappy shrink-0 cursor-pointer"
             >
               {drawerOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-              <span className="hidden sm:inline text-xs font-bold tracking-wide">
-                Apartados
-              </span>
             </button>
 
             <button
               type="button"
               onClick={() => navigateToSection('inicio')}
-              className="inline-flex items-center gap-2.5 text-left text-base sm:text-lg font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 sm:gap-2.5 text-left text-base sm:text-xl font-extrabold tracking-[-0.03em] text-white whitespace-nowrap min-w-0 cursor-pointer"
             >
-              <ServisoftLogoMark size={38} />
-              <div>
-                <span className="block leading-none">SERVISOFT GSM</span>
-                <span className="block text-[10px] font-mono-tabular text-[#E5E7EB]/75 mt-0.5">
-                  v0.1.0-beta.1 · Remotos · Desbloqueo · Liberación
-                </span>
-              </div>
+              <ServisoftLogoMark size={34} />
+              <span className="truncate">SERVISOFT GSM</span>
             </button>
           </div>
 
-          {/* Zone 2 (Center on Desktop): Quick Apartado Tabs with Icons */}
-          <nav
-            aria-label="Apartados principales en cabecera"
-            className="hidden xl:flex items-center gap-1.5"
-          >
-            {APP_SECTIONS.map((sec) => {
-              const SecIcon = sec.icon;
-              const isActive = activeSection === sec.id;
-              return (
+          {/* Right: Account Access (User / ServisoftGSM Admin) + WhatsApp Action */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {account ? (
+              <div className="flex items-center gap-2">
+                {isAdminAccount && (
+                  <button
+                    type="button"
+                    onClick={() => setIsAdminOpen(true)}
+                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-white bg-[#3535D9]/25 hover:bg-[#3535D9] border border-[#3535D9]/60 rounded-xl transition-snappy whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Sliders className="w-4 h-4" />
+                    <span>Panel Admin</span>
+                  </button>
+                )}
                 <button
-                  key={sec.id}
                   type="button"
-                  onClick={() => navigateToSection(sec.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    isActive
-                      ? 'bg-[#3535D9] text-white'
-                      : 'text-[#E5E7EB]/85 hover:text-white hover:bg-white/5'
-                  }`}
+                  onClick={() => setDrawerOpen(true)}
+                  aria-label={`Cuenta conectada: ${account.username}`}
+                  className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 text-sm font-medium text-white bg-white/5 hover:bg-white/10 border border-white/15 rounded-xl transition-snappy whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <SecIcon className="w-3.5 h-3.5" />
-                  <span>{sec.shortLabel}</span>
+                  <UserIcon className="w-4 h-4 text-[#8F9BFF] shrink-0" />
+                  <span className="max-w-[90px] sm:max-w-[130px] truncate">{account.username}</span>
                 </button>
-              );
-            })}
-          </nav>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthModalMode('login');
+                  setIsAuthModalOpen(true);
+                }}
+                aria-label="Iniciar sesión"
+                className="inline-flex items-center gap-2 px-3 sm:px-3.5 py-2 text-sm font-medium text-white bg-white/5 hover:bg-white/12 border border-white/15 rounded-xl transition-snappy whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <UserIcon className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">Iniciar sesión</span>
+              </button>
+            )}
 
-          {/* Zone 3 (Top-Right): Primary WhatsApp Action */}
-          <div className="flex items-center gap-2.5 shrink-0">
             <a
               href={buildWhatsAppLink(
                 siteConfig.whatsappNumber,
@@ -632,10 +757,11 @@ export function ServisoftApp() {
               )}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              aria-label="Contactar por WhatsApp"
+              className="hidden sm:inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy whitespace-nowrap shrink-0"
             >
               <MessageCircle className="w-4 h-4" />
-              <span className="hidden sm:inline">WhatsApp Directo</span>
+              <span className="hidden md:inline">WhatsApp</span>
             </a>
           </div>
         </div>
@@ -654,16 +780,17 @@ export function ServisoftApp() {
             onClick={() => setDrawerOpen(false)}
           />
 
-          <aside className="relative z-10 w-80 max-w-[88vw] bg-[#10102D] border-r border-[#3535D9]/50 h-full flex flex-col justify-between overflow-y-auto p-5 shadow-2xl">
+          <aside className="relative z-10 w-80 max-w-[88vw] bg-[#0E1028] border-r border-white/12 h-full flex flex-col justify-between overflow-y-auto p-6 shadow-2xl">
             <div className="space-y-6">
-              {/* Drawer Brand Header */}
               <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
                 <div className="flex items-center gap-3">
-                  <ServisoftLogoMark size={44} />
+                  <ServisoftLogoMark size={40} />
                   <div>
-                    <div className="text-sm font-extrabold text-white">SERVISOFT GSM</div>
-                    <div className="text-[11px] text-[#E5E7EB]/75 font-mono-tabular">
-                      Compilación v0.1.0-beta.1
+                    <div className="text-base font-extrabold text-white tracking-[-0.02em]">
+                      SERVISOFT GSM
+                    </div>
+                    <div className="text-sm text-[#E5E7EB]/65">
+                      {account ? account.username : 'Invitado'}
                     </div>
                   </div>
                 </div>
@@ -671,341 +798,236 @@ export function ServisoftApp() {
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   aria-label="Cerrar menú lateral"
-                  className="p-1.5 text-[#E5E7EB]/75 hover:text-white rounded-lg cursor-pointer"
+                  className="p-2 text-[#E5E7EB]/75 hover:text-white rounded-lg transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              {/* Navigation Sections List with Icons */}
-              <nav aria-label="Lista de apartados con iconos" className="space-y-1.5">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#E5E7EB]/60 px-2 pb-1">
-                  Apartados de la Plataforma
-                </div>
+              {/* Clean Navigation Sections List (No Icons) */}
+              <nav aria-label="Lista de apartados" className="space-y-1">
                 {APP_SECTIONS.map((sec) => {
-                  const IconComp = sec.icon;
                   const active = activeSection === sec.id;
                   return (
                     <button
                       key={sec.id}
                       type="button"
+                      data-nav-id={sec.id === 'orion-beta' ? 'beta' : sec.id}
                       onClick={() => navigateToSection(sec.id)}
-                      className={`w-full text-left px-3 py-2.5 rounded-xl transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                      className={`w-full text-left px-4 py-2.5 rounded-xl transition-snappy flex items-center justify-between cursor-pointer ${
                         active
-                          ? 'bg-[#3535D9] text-white font-bold'
-                          : 'text-[#E5E7EB] hover:bg-white/5 hover:text-white font-medium'
+                          ? 'bg-[#3535D9] text-white font-semibold'
+                          : 'text-[#E5E7EB] hover:bg-white/6 hover:text-white font-medium'
                       }`}
                     >
-                      <span className="flex items-center gap-3">
-                        <IconComp className="w-4 h-4 shrink-0" />
-                        <span className="text-sm">{sec.label}</span>
-                      </span>
-                      {sec.badge && (
-                        <span className="px-2 py-0.5 text-[10px] font-mono-tabular font-bold rounded bg-[#080914] text-white border border-white/20">
-                          {sec.badge}
-                        </span>
-                      )}
+                      <span className="text-sm">{sec.label}</span>
                     </button>
                   );
                 })}
               </nav>
 
-              {/* Quick Tools & Legal Links in Drawer */}
-              <div className="pt-4 border-t border-white/10 space-y-2">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#E5E7EB]/60 px-2">
-                  Utilidades y Legal Orión Store
-                </div>
+              {/* Secondary Utilities (Admin ONLY visible to ServisoftGSM) */}
+              <div className="pt-4 border-t border-white/10 space-y-1">
                 <button
                   type="button"
                   onClick={() => {
                     setDrawerOpen(false);
-                    setIsTranslatorOpen(true);
+                    setIsHermesOpen(true);
                   }}
-                  className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-[#E5E7EB] hover:bg-white/5 hover:text-white flex items-center gap-2.5 cursor-pointer"
+                  className="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-[#E5E7EB] hover:bg-white/6 hover:text-white transition-snappy cursor-pointer"
                 >
-                  <Languages className="w-4 h-4 text-[#3535D9]" />
-                  <span>Traductor de Voz GSM en Vivo</span>
+                  Asistente Hermes GSM
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDrawerOpen(false);
-                    setIsAdminOpen(true);
-                  }}
-                  className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-[#E5E7EB] hover:bg-white/5 hover:text-white flex items-center gap-2.5 cursor-pointer"
-                >
-                  <Sliders className="w-4 h-4 text-[#3535D9]" />
-                  <span>Panel Admin (Editar Catálogo y Precios)</span>
-                </button>
+
+                {isAdminAccount && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      setIsAdminOpen(true);
+                    }}
+                    className="w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold text-[#9BA7FF] hover:bg-[#3535D9]/20 hover:text-white transition-snappy cursor-pointer"
+                  >
+                    Panel Admin (ServisoftGSM)
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => {
                     setDrawerOpen(false);
                     setActiveLegalPageId('orion-eula');
                   }}
-                  className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-[#E5E7EB] hover:bg-white/5 hover:text-white flex items-center gap-2.5 cursor-pointer"
+                  className="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-[#E5E7EB] hover:bg-white/6 hover:text-white transition-snappy cursor-pointer"
                 >
-                  <FileText className="w-4 h-4 text-[#3535D9]" />
-                  <span>Apartados Legales Orión Store (10 docs)</span>
+                  Documentos legales
                 </button>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-white/10 text-[11px] text-[#E5E7EB]/60">
-              Servisoft GSM · Android · PC · Mac · iPhone
+            <div className="pt-4 border-t border-white/10 space-y-2">
+              {account ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleAccountLogout();
+                    setDrawerOpen(false);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-[#E5E7EB] bg-[#080914] hover:bg-white/10 border border-white/15 rounded-xl transition-snappy cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Cerrar sesión ({account.username})</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    setAuthModalMode('login');
+                    setIsAuthModalOpen(true);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy cursor-pointer"
+                >
+                  <UserIcon className="w-4 h-4" />
+                  <span>Iniciar sesión o crear cuenta</span>
+                </button>
+              )}
             </div>
           </aside>
         </div>
       )}
 
-      {/* SUB-HEADER / ACTIVE APARTADO INDICATOR BAR */}
-      <div className="bg-[#10102D]/80 border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-[#E5E7EB]">
-            <span className="text-[#E5E7EB]/60">Apartado activo:</span>
-            <strong className="text-white font-semibold">{currentSectionObj.label}</strong>
-            <span aria-hidden="true" className="hidden sm:inline text-[#E5E7EB]/40">
-              ·
-            </span>
-            <span className="hidden sm:inline text-[#E5E7EB]/75">
-              {currentSectionObj.description}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {activeSection !== 'inicio' && (
-              <button
-                type="button"
-                onClick={() => navigateToSection('inicio')}
-                className="px-3 py-1 text-xs font-semibold bg-[#080914] hover:bg-[#3535D9] text-white border border-white/15 rounded-lg transition-colors cursor-pointer"
-              >
-                ← Volver a Inicio
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsTranslatorOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold bg-[#080914] hover:bg-[#3535D9] text-white border border-[#3535D9]/50 rounded-lg transition-colors cursor-pointer"
-            >
-              <Languages className="w-3.5 h-3.5 text-[#3535D9]" />
-              <span>Traductor Voz GSM</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsAdminOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold bg-[#080914] hover:bg-white/10 text-[#E5E7EB] border border-white/15 rounded-lg transition-colors cursor-pointer"
-            >
-              <Sliders className="w-3.5 h-3.5 text-[#3535D9]" />
-              <span>Panel Admin (Editar Catálogo y Precios)</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* MAIN VIEW AREA - Renders ONLY the active "Apartado" */}
+      {/* MAIN VIEW AREA: Renders ONLY the active "Apartado" */}
       <main className="flex-1">
-        {/* APARTADO 1: INICIO (HERO + ACCESO A APARTADOS + LOGOS OFICIALES + VENTAJAS) */}
+        {/* APARTADO 1: INICIO (Monumental Non-Split Hero + Wide Visual Stage + Apartados + Ventajas) */}
         {activeSection === 'inicio' && (
           <>
-            <section
-              id="inicio"
-              className="relative overflow-hidden border-b border-white/10 bg-gradient-to-b from-[#10102D] via-[#080914] to-[#080914] pt-10 pb-16 lg:py-16"
-            >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-36 left-1/4 w-[520px] h-[520px] rounded-full bg-[#3535D9]/15 blur-3xl"
-              />
+            <section id="inicio" className="hero-atmosphere pt-28 pb-16 lg:pt-36 lg:pb-24">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 lg:space-y-16">
+                {/* Monumental Centered Architectural Headline */}
+                <div className="max-w-4xl mx-auto text-center space-y-6">
+                  <h1
+                    className="font-extrabold tracking-[-0.04em] text-white"
+                    style={{ fontSize: 'clamp(3.15rem, 7.2vw, 6.25rem)', lineHeight: 0.96 }}
+                  >
+                    SERVISOFT GSM
+                  </h1>
 
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-                {/* Hero 2-Column Split */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-                  <div className="lg:col-span-7 flex flex-col justify-center space-y-6">
-                    <div className="inline-flex items-center gap-3">
-                      <ServisoftLogoMark size={52} />
-                      <div className="text-xs text-[#E5E7EB]/85">
-                        <span className="font-bold text-white block">
-                          SERVISOFT GSM · REMOTOS · DESBLOQUEO · LIBERACIÓN
-                        </span>
-                        <span>
-                          App Nativa Multiplataforma v0.1.0-beta.1 · Android (.apk) · PC (.exe) ·
-                          Mac (.dmg) · iPhone (.ipa)
-                        </span>
-                      </div>
-                    </div>
+                  <p className="text-base sm:text-lg text-[#E5E7EB]/85 max-w-2xl mx-auto leading-relaxed">
+                    Tu centro de herramientas, licencias digitales y servicios técnicos
+                    especializados para talleres de telefonía móvil.
+                  </p>
 
-                    <h1
-                      className="font-extrabold tracking-tight text-white"
-                      style={{ fontSize: 'clamp(2.25rem, 4vw, 3.75rem)', lineHeight: 1.08 }}
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => navigateToSection('herramientas')}
+                      className="inline-flex items-center gap-2.5 px-7 py-3.5 text-base font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy shadow-xl cursor-pointer"
                     >
-                      SERVISOFT GSM
-                    </h1>
-
-                    <p className="text-lg sm:text-xl font-semibold text-[#E5E7EB] max-w-2xl">
-                      Tu centro de herramientas, soluciones y servicios profesionales para el mundo
-                      GSM.
-                    </p>
-
-                    <p className="text-sm sm:text-base text-[#E5E7EB]/80 leading-relaxed max-w-2xl">
-                      Encuentra herramientas especializadas, soluciones de software, licencias,
-                      servicios de liberación y desbloqueo, recursos técnicos y todo lo que
-                      necesitas para llevar tus trabajos de reparación y mantenimiento al siguiente
-                      nivel.
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-3.5 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => navigateToSection('herramientas')}
-                        className="inline-flex items-center gap-2 px-6 py-3.5 text-sm font-bold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <span>EXPLORAR HERRAMIENTAS</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => navigateToSection('orion-beta')}
-                        className="inline-flex items-center gap-2 px-5 py-3.5 text-sm font-bold text-white bg-[#10102D] hover:bg-[#3535D9] border border-[#3535D9] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Download className="w-4 h-4 text-[#3535D9]" />
-                        <span>APPS NATIVAS BETA .1 (GITHUB / ORIÓN STORE)</span>
-                      </button>
-
-                      <a
-                        href={buildWhatsAppLink(
-                          siteConfig.whatsappNumber,
-                          'Hola Servisoft GSM, necesito asesoramiento sobre herramientas y servicios GSM.'
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 px-5 py-3.5 text-sm font-bold text-white bg-[#10102D] hover:bg-white/10 border border-white/20 rounded-xl transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <MessageCircle className="w-4 h-4 text-[#3535D9]" />
-                        <span>CONTACTAR POR WHATSAPP</span>
-                      </a>
-                    </div>
-                  </div>
-
-                  {/* Right Column: Hero Workstation Carrier */}
-                  <div className="lg:col-span-5 flex">
-                    <div className="relative w-full rounded-2xl overflow-hidden border border-[#3535D9]/40 bg-[#10102D] flex flex-col justify-end min-h-[320px]">
-                      {!heroImgFailed ? (
-                        <img
-                          src={HERO_IMAGE_PATH}
-                          alt="Estación de trabajo Servisoft GSM"
-                          referrerPolicy="no-referrer"
-                          onError={() => setHeroImgFailed(true)}
-                          className="absolute inset-0 w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="absolute inset-0 bg-gradient-to-br from-[#3535D9]/30 via-[#10102D] to-[#080914] flex items-center justify-center p-8">
-                          <ServisoftLogoMark size={110} />
-                        </div>
-                      )}
-                      <div className="relative z-10 bg-gradient-to-t from-[#080914] via-[#080914]/85 to-transparent p-6 space-y-2">
-                        <div className="text-xs text-[#E5E7EB]/80 font-mono-tabular">
-                          ARQUITECTURA GSM NATIVA · ANDROID, PC, MAC &amp; IPHONE
-                        </div>
-                        <p className="text-sm font-semibold text-white">
-                          Navegación modular mediante barra inferior con iconos en Android y menú
-                          superior izquierdo de 3 rayitas en PC.
-                        </p>
-                      </div>
-                    </div>
+                      <span>Explorar herramientas</span>
+                      <ArrowRight className="w-5 h-5" />
+                    </button>
                   </div>
                 </div>
 
-                {/* Grid of Independent "Apartados" (Sections) */}
-                <div className="space-y-4 pt-4 border-t border-white/10">
-                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-                    <div>
-                      <div className="text-xs text-[#3535D9] font-semibold">
-                        NAVEGACIÓN MODULAR POR APARTADOS
+                {/* Wide Full-Width Workstation Stage (Visible Above the Fold) */}
+                <div className="relative rounded-2xl overflow-hidden border border-white/12 bg-[#0E1028] w-full flex flex-col sm:aspect-[16/9] sm:max-h-[540px] sm:justify-end">
+                  <div className="relative aspect-[16/10] sm:aspect-auto sm:absolute sm:inset-0 w-full h-full">
+                    {!heroImgFailed ? (
+                      <img
+                        src={HERO_IMAGE_PATH}
+                        alt="Estación de trabajo técnica Servisoft GSM"
+                        referrerPolicy="no-referrer"
+                        onError={() => setHeroImgFailed(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-[#3535D9]/30 via-[#10102D] to-[#080914] flex items-center justify-center p-10">
+                        <ServisoftLogoMark size={120} />
                       </div>
-                      <h2 className="text-xl sm:text-2xl font-bold text-white">
-                        Selecciona el apartado que deseas abrir
-                      </h2>
-                    </div>
-                    <p className="text-xs text-[#E5E7EB]/75">
-                      Cada sección se abre de forma independiente sin recargar la página principal.
-                    </p>
+                    )}
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    {APP_SECTIONS.filter((s) => s.id !== 'inicio').map((sec) => {
-                      const SecIcon = sec.icon;
-                      return (
-                        <button
-                          key={sec.id}
-                          type="button"
-                          onClick={() => navigateToSection(sec.id)}
-                          className="text-left p-5 rounded-xl bg-[#10102D] border border-white/10 hover:border-[#3535D9] transition-all flex flex-col justify-between space-y-4 cursor-pointer group"
-                        >
-                          <div className="space-y-3">
-                            <div className="flex items-center justify-between">
-                              <div className="p-2.5 rounded-lg bg-[#080914] border border-[#3535D9]/40 text-[#3535D9] group-hover:bg-[#3535D9] group-hover:text-white transition-colors">
-                                <SecIcon className="w-5 h-5" />
-                              </div>
-                              {sec.badge && (
-                                <span className="px-2 py-0.5 text-[10px] font-mono-tabular font-bold bg-[#3535D9] text-white rounded">
-                                  {sec.badge}
-                                </span>
-                              )}
-                            </div>
-                            <h3 className="text-base font-bold text-white">{sec.label}</h3>
-                            <p className="text-xs text-[#E5E7EB]/80 leading-relaxed">
-                              {sec.description}
-                            </p>
-                          </div>
-
-                          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3535D9] group-hover:text-white">
-                            <span>Abrir apartado</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </div>
-                        </button>
-                      );
-                    })}
+                  <div className="relative z-10 bg-[#0E1028] border-t border-white/10 sm:border-t-0 sm:bg-transparent sm:bg-gradient-to-t sm:from-[#080914] sm:via-[#080914]/75 sm:to-transparent p-5 sm:p-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                    <p className="text-sm sm:text-lg font-semibold text-white max-w-2xl leading-relaxed">
+                      Software de diagnóstico, firmware verificado, activaciones originales y
+                      soporte directo con Hermes GSM.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setIsHermesOpen(true)}
+                      className="inline-flex items-center gap-2 text-sm font-semibold text-[#9BA7FF] sm:text-white hover:text-[#9BA7FF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Bot className="w-4 h-4 text-[#8F9BFF]" />
+                      <span>Consultar a Hermes GSM</span>
+                    </button>
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* 8. SECCIÓN DE VENTAJAS: ¿POR QUÉ ELEGIR SERVISOFT GSM? */}
-            <section className="py-14 lg:py-20 bg-[#080914]">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+            {/* Modular Apartados Directory (Clean Hairline Architecture) */}
+            <section className="py-16 lg:py-24 border-t border-white/10 bg-[#080914]">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
                 <div className="max-w-2xl space-y-3">
-                  <div className="text-xs text-[#E5E7EB]/70">
-                    <span>Ventajas Competitivas</span>
-                    <span aria-hidden="true"> · </span>
-                    <span>Estándar Profesional GSM</span>
-                  </div>
-                  <h2 className="text-2xl sm:text-3xl font-bold text-white">
-                    ¿POR QUÉ ELEGIR SERVISOFT GSM?
+                  <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-[-0.025em]">
+                    Explora cada apartado de la plataforma
                   </h2>
-                  <p className="text-sm sm:text-base text-[#E5E7EB]/80">
-                    Diseñamos nuestra plataforma pensando en la precisión, rapidez y seguridad
-                    jurídica que requiere el técnico de telefonía móvil moderno.
+                  <p className="text-base text-[#E5E7EB]/80">
+                    Accede directamente al catálogo de herramientas, servicios autorizados,
+                    licencias o descargas Beta .1 sin salir de la aplicación.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-px bg-white/10 rounded-2xl overflow-hidden border border-white/10">
+                  {APP_SECTIONS.filter((s) => s.id !== 'inicio').map((sec) => {
+                    const SecIcon = sec.icon;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => navigateToSection(sec.id)}
+                        className="text-left p-7 bg-[#0B0D20] hover:bg-[#10102D] transition-snappy flex flex-col justify-between space-y-6 cursor-pointer group"
+                      >
+                        <div className="space-y-3">
+                          <SecIcon className="w-5 h-5 text-[#7C8CFF]" />
+                          <h3 className="text-base font-bold text-white">{sec.label}</h3>
+                          <p className="text-sm text-[#E5E7EB]/75 leading-relaxed">
+                            {sec.description}
+                          </p>
+                        </div>
+
+                        <div className="inline-flex items-center gap-1.5 text-sm font-medium text-[#8F9BFF] group-hover:text-white transition-colors">
+                          <span>Abrir apartado</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* Ventajas & Asymmetric Visual Showcase */}
+            <section className="py-16 lg:py-24 border-t border-white/10 bg-[#0A0C1D]">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
+                <div className="max-w-2xl space-y-3">
+                  <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-[-0.025em]">
+                    Precisión técnica y respaldo legal en cada intervención
+                  </h2>
+                  <p className="text-base text-[#E5E7EB]/80">
+                    Diseñamos Servisoft GSM para responder con velocidad, transparencia y soporte
+                    real a los técnicos de telefonía móvil.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
                   {ADVANTAGES_LIST.map((adv) => {
                     const AdvIcon = adv.icon;
                     return (
-                      <div
-                        key={adv.number}
-                        className="bg-[#10102D] border border-white/10 rounded-xl p-6 space-y-4"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="p-2.5 rounded-lg bg-[#080914] border border-[#3535D9]/40 text-[#3535D9]">
-                            <AdvIcon className="w-5 h-5" />
-                          </div>
-                          <span className="text-xs font-mono-tabular text-[#E5E7EB]/60">
-                            {adv.number}
-                          </span>
-                        </div>
+                      <div key={adv.id} className="space-y-3 pt-5 border-t border-white/12">
+                        <AdvIcon className="w-5 h-5 text-[#7C8CFF]" />
                         <h3 className="text-base font-bold text-white">{adv.title}</h3>
-                        <p className="text-sm text-[#E5E7EB]/80 leading-relaxed">
+                        <p className="text-sm text-[#E5E7EB]/75 leading-relaxed">
                           {adv.description}
                         </p>
                       </div>
@@ -1013,13 +1035,13 @@ export function ServisoftApp() {
                   })}
                 </div>
 
-                {/* Visual Showcase Strip */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch pt-2">
-                  <div className="lg:col-span-7 relative rounded-xl overflow-hidden border border-white/10 bg-[#10102D] min-h-[240px] flex flex-col justify-end">
+                {/* Asymmetric Media Showcase */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                  <div className="lg:col-span-7 relative rounded-2xl overflow-hidden border border-white/10 bg-[#0E1028] min-h-[280px] flex flex-col justify-end">
                     {!diagImgFailed ? (
                       <img
                         src={DIAG_IMAGE_PATH}
-                        alt="Módulo de diagnóstico de placa base y flasheo de firmware"
+                        alt="Diagnóstico de placa base y recuperación de firmware"
                         referrerPolicy="no-referrer"
                         onError={() => setDiagImgFailed(true)}
                         className="absolute inset-0 w-full h-full object-cover"
@@ -1027,23 +1049,21 @@ export function ServisoftApp() {
                     ) : (
                       <div className="absolute inset-0 bg-gradient-to-r from-[#10102D] to-[#3535D9]/20" />
                     )}
-                    <div className="relative z-10 bg-gradient-to-t from-[#080914] via-[#080914]/80 to-transparent p-6 space-y-1.5">
-                      <div className="text-xs text-[#E5E7EB]/75">
-                        <span>Ingeniería de Software y Firmware</span>
-                        <span aria-hidden="true"> · </span>
-                        <span>Protocolos JTAG / SWD / USB</span>
-                      </div>
-                      <h3 className="text-lg font-bold text-white">
-                        Precisión en diagnóstico lógico y recuperación de sistemas móviles
+                    <div className="relative z-10 bg-gradient-to-t from-[#080914] via-[#080914]/75 to-transparent p-7 space-y-1">
+                      <h3 className="text-base font-bold text-white">
+                        Diagnóstico lógico y recuperación de sistemas móviles
                       </h3>
+                      <p className="text-sm text-[#E5E7EB]/75">
+                        Protocolos JTAG, SWD y restauración de firmware firmado.
+                      </p>
                     </div>
                   </div>
 
-                  <div className="lg:col-span-5 relative rounded-xl overflow-hidden border border-white/10 bg-[#10102D] min-h-[240px] flex flex-col justify-end">
+                  <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-white/10 bg-[#0E1028] min-h-[280px] flex flex-col justify-end">
                     {!licImgFailed ? (
                       <img
                         src={LICENSE_IMAGE_PATH}
-                        alt="Llave de seguridad y lector de tarjeta inteligente para licencias GSM"
+                        alt="Gestión de licencias digitales y tarjetas inteligentes GSM"
                         referrerPolicy="no-referrer"
                         onError={() => setLicImgFailed(true)}
                         className="absolute inset-0 w-full h-full object-cover"
@@ -1051,15 +1071,13 @@ export function ServisoftApp() {
                     ) : (
                       <div className="absolute inset-0 bg-gradient-to-r from-[#10102D] to-[#2929B8]/20" />
                     )}
-                    <div className="relative z-10 bg-gradient-to-t from-[#080914] via-[#080914]/80 to-transparent p-6 space-y-1.5">
-                      <div className="text-xs text-[#E5E7EB]/75">
-                        <span>Activaciones Digitales</span>
-                        <span aria-hidden="true"> · </span>
-                        <span>Smartcard &amp; Dongle Support</span>
-                      </div>
-                      <h3 className="text-lg font-bold text-white">
-                        Gestión centralizada de licencias, renovaciones y créditos de servidor
+                    <div className="relative z-10 bg-gradient-to-t from-[#080914] via-[#080914]/75 to-transparent p-7 space-y-1">
+                      <h3 className="text-base font-bold text-white">
+                        Licencias originales, renovaciones y créditos
                       </h3>
+                      <p className="text-sm text-[#E5E7EB]/75">
+                        Activaciones verificadas para cajas, dongles y servidores.
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -1070,22 +1088,16 @@ export function ServisoftApp() {
 
         {/* APARTADO 2: HERRAMIENTAS */}
         {activeSection === 'herramientas' && (
-          <section id="herramientas" className="py-12 lg:py-16 bg-[#080914]">
+          <section id="herramientas" className="pt-24 pb-16 lg:pt-28 lg:pb-24 bg-[#080914]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
-                  <div className="text-xs text-[#E5E7EB]/70">
-                    <span>Apartado de Herramientas</span>
-                    <span aria-hidden="true"> · </span>
-                    <span>7 Categorías Especializadas</span>
-                  </div>
-                  <h1 className="text-2xl sm:text-3xl font-bold text-white">
-                    Catálogo de Herramientas GSM y Software
+                  <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-[-0.03em]">
+                    Herramientas GSM y software técnico
                   </h1>
-                  <p className="text-sm sm:text-base text-[#E5E7EB]/80">
-                    Explora nuestras soluciones organizadas por especialidad técnica. Todas las
-                    fichas están identificadas como contenido de demostración y pueden editarse
-                    desde el Panel de Administración.
+                  <p className="text-base text-[#E5E7EB]/80">
+                    Explora nuestras soluciones organizadas por especialidad técnica y consulta
+                    detalles o licencias directamente.
                   </p>
                 </div>
 
@@ -1101,16 +1113,16 @@ export function ServisoftApp() {
                       value={toolSearch}
                       onChange={(e) => setToolSearch(e.target.value)}
                       placeholder="Buscar herramienta, NAND, FRP, firmware..."
-                      className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#10102D] border border-white/15 focus:border-[#3535D9] rounded-lg text-white placeholder:text-[#E5E7EB]/50 outline-none"
+                      className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0E1028] border border-white/15 focus:border-[#3535D9] rounded-xl text-white placeholder:text-[#E5E7EB]/50 outline-none transition-colors"
                     />
                   </div>
                 </div>
               </div>
 
               <div
-                role="group"
+                role="tablist"
                 aria-label="Filtrar herramientas por categoría"
-                className="flex items-center gap-1.5 p-1.5 bg-[#10102D] border border-white/10 rounded-xl overflow-x-auto"
+                className="flex items-center gap-1 p-1.5 bg-[#0E1028] border border-white/10 rounded-xl overflow-x-auto"
               >
                 {TOOL_CATEGORIES.map((cat) => {
                   const active = toolCategory === cat;
@@ -1118,12 +1130,14 @@ export function ServisoftApp() {
                     <button
                       key={cat}
                       type="button"
+                      role="tab"
+                      aria-selected={active}
                       aria-label={cat === 'Todas' ? 'Todas las herramientas' : cat}
                       onClick={() => setToolCategory(cat)}
-                      className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`px-3.5 py-2 text-sm font-medium rounded-lg transition-snappy whitespace-nowrap shrink-0 cursor-pointer ${
                         active
                           ? 'bg-[#3535D9] text-white'
-                          : 'text-[#E5E7EB] hover:text-white hover:bg-white/5'
+                          : 'text-[#E5E7EB]/80 hover:text-white hover:bg-white/5'
                       }`}
                     >
                       {cat === 'Todas' ? 'Todas las herramientas' : cat}
@@ -1133,7 +1147,7 @@ export function ServisoftApp() {
               </div>
 
               {filteredTools.length === 0 ? (
-                <div className="p-10 rounded-xl bg-[#10102D] border border-white/10 text-center space-y-3">
+                <div className="p-10 rounded-2xl bg-[#0E1028] border border-white/10 text-center space-y-4">
                   <p className="text-base font-semibold text-white">
                     No se encontraron herramientas con ese criterio de búsqueda.
                   </p>
@@ -1143,9 +1157,9 @@ export function ServisoftApp() {
                       setToolCategory('Todas');
                       setToolSearch('');
                     }}
-                    className="px-4 py-2 text-xs font-semibold bg-[#3535D9] text-white rounded-lg cursor-pointer"
+                    className="px-5 py-2.5 text-sm font-semibold bg-[#3535D9] hover:bg-[#2929B8] text-white rounded-xl transition-snappy cursor-pointer"
                   >
-                    Restablecer filtros de herramientas
+                    Restablecer filtros
                   </button>
                 </div>
               ) : (
@@ -1155,50 +1169,39 @@ export function ServisoftApp() {
                     return (
                       <article
                         key={tool.id}
-                        className="bg-[#10102D] border border-white/10 hover:border-[#3535D9]/60 rounded-xl p-6 flex flex-col justify-between space-y-6 transition-colors"
+                        className="bg-[#0E1028] border border-white/10 hover:border-[#3535D9]/60 rounded-2xl p-6 flex flex-col justify-between space-y-6 transition-snappy"
                       >
                         <div className="space-y-4">
                           <div className="flex items-center justify-between gap-3">
-                            <div className="p-2.5 rounded-lg bg-[#080914] border border-[#3535D9]/40 text-[#3535D9]">
-                              <IconComponent className="w-5 h-5" />
-                            </div>
-                            <div className="text-xs text-[#E5E7EB]/70 text-right">
-                              <span>{tool.category}</span>
-                              <span aria-hidden="true"> · </span>
-                              <span>{tool.isDemo ? 'Demo Editable' : 'Oficial'}</span>
-                            </div>
+                            <IconComponent className="w-5 h-5 text-[#7C8CFF]" />
+                            <span className="text-sm text-[#E5E7EB]/65 text-right">
+                              {tool.category}
+                            </span>
                           </div>
 
-                          <h3 className="text-lg font-bold text-white">{tool.title}</h3>
+                          <h2 className="text-base font-bold text-white">{tool.title}</h2>
                           <p className="text-sm text-[#E5E7EB]/80 leading-relaxed">
                             {tool.description}
                           </p>
 
-                          <div className="pt-2 border-t border-white/10 space-y-1.5">
-                            <p className="text-xs font-semibold text-white">
-                              Características principales:
-                            </p>
-                            <ul className="space-y-1 text-xs text-[#E5E7EB]/80 list-disc list-inside">
-                              {tool.features.map((feat) => (
-                                <li key={feat}>{feat}</li>
-                              ))}
-                            </ul>
-                          </div>
+                          <ul className="pt-3 border-t border-white/10 space-y-1.5 text-sm text-[#E5E7EB]/75 list-disc list-inside">
+                            {tool.features.map((feat) => (
+                              <li key={feat}>{feat}</li>
+                            ))}
+                          </ul>
                         </div>
 
-                        <div className="pt-4 border-t border-white/10 space-y-3">
-                          <div className="flex items-center justify-between text-xs text-[#E5E7EB]/75">
+                        <div className="pt-4 border-t border-white/10 space-y-4">
+                          <div className="flex items-center justify-between text-sm text-[#E5E7EB]/75 tabular-nums">
                             <span>{tool.durationLabel}</span>
-                            <span className="font-mono-tabular text-white font-semibold">
-                              {tool.priceLabel}
-                            </span>
+                            <span className="text-white font-semibold">{tool.priceLabel}</span>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-2.5">
+                          <div className="flex items-center justify-between gap-3">
                             <button
                               type="button"
                               onClick={() => setSelectedDetailItem(tool)}
-                              className="px-3 py-2 text-xs font-semibold text-[#E5E7EB] bg-[#080914] hover:bg-white/10 border border-white/15 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              className="text-sm font-medium text-[#E5E7EB] hover:text-white underline cursor-pointer"
                             >
                               Ver detalles
                             </button>
@@ -1206,24 +1209,18 @@ export function ServisoftApp() {
                             {tool.ctaMode === 'license' ? (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setCheckoutSubmitted(false);
-                                  setCheckoutItem(tool);
-                                }}
-                                className="px-3 py-2 text-xs font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                onClick={() => setOrderItem(tool)}
+                                className="px-4 py-2 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy whitespace-nowrap shrink-0 cursor-pointer"
                               >
                                 Comprar licencia
                               </button>
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setSubject(`Solicitud de herramienta: ${tool.title}`);
-                                  navigateToSection('contacto');
-                                }}
-                                className="px-3 py-2 text-xs font-semibold text-center text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                onClick={() => setOrderItem(tool)}
+                                className="px-4 py-2 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy whitespace-nowrap shrink-0 cursor-pointer"
                               >
-                                Solicitar servicio
+                                Adquirir servicio
                               </button>
                             )}
                           </div>
@@ -1239,77 +1236,58 @@ export function ServisoftApp() {
 
         {/* APARTADO 3: SERVICIOS */}
         {activeSection === 'servicios' && (
-          <section
-            id="servicios"
-            className="py-12 lg:py-16 bg-gradient-to-b from-[#080914] via-[#10102D]/50 to-[#080914]"
-          >
+          <section id="servicios" className="pt-24 pb-16 lg:pt-28 lg:pb-24 bg-[#080914]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
-                  <div className="text-xs text-[#E5E7EB]/70">
-                    <span>Apartado de Servicios</span>
-                    <span aria-hidden="true"> · </span>
-                    <span>9 Especialidades Técnicas</span>
-                  </div>
-                  <h1 className="text-2xl sm:text-3xl font-bold text-white">
-                    Servicios Técnicos Especializados GSM
+                  <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-[-0.03em]">
+                    Servicios técnicos especializados GSM
                   </h1>
-                  <p className="text-sm sm:text-base text-[#E5E7EB]/80">
+                  <p className="text-base text-[#E5E7EB]/80">
                     Asistencia profesional para talleres y particulares en liberación, desbloqueo,
                     restauración de sistema operativo, actualización de firmware y diagnóstico.
                   </p>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#10102D] border border-[#3535D9]/50 max-w-md text-xs text-[#E5E7EB] space-y-1">
+                <div className="max-w-md text-sm text-[#E5E7EB]/80 border-t lg:border-t-0 lg:border-l border-white/15 pt-4 lg:pt-0 lg:pl-6 space-y-1">
                   <div className="flex items-center gap-2 text-white font-semibold">
-                    <ShieldCheck className="w-4 h-4 text-[#3535D9] shrink-0" />
-                    <span>Compromiso de Cumplimiento y Titularidad</span>
+                    <ShieldCheck className="w-4 h-4 text-[#7C8CFF] shrink-0" />
+                    <span>Verificación obligatoria de titularidad</span>
                   </div>
-                  <p className="text-[#E5E7EB]/80 leading-relaxed">
-                    Todos los servicios se realizan exclusivamente sobre dispositivos cuya propiedad
-                    o autorización legítima pueda verificarse, respetando las restricciones legales
-                    y de los fabricantes.
+                  <p className="leading-relaxed">
+                    Todos los servicios se realizan únicamente sobre dispositivos cuya propiedad o
+                    autorización legítima pueda verificarse.
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredServices.map((srv, idx) => (
+                {filteredServices.map((srv) => (
                   <article
                     key={srv.id}
-                    className="bg-[#10102D] border border-white/10 hover:border-[#3535D9]/60 rounded-xl p-6 flex flex-col justify-between space-y-5 transition-colors"
+                    className="bg-[#0E1028] border border-white/10 hover:border-[#3535D9]/60 rounded-2xl p-6 flex flex-col justify-between space-y-6 transition-snappy"
                   >
                     <div className="space-y-3">
-                      <div className="text-xs text-[#E5E7EB]/70 font-mono-tabular">
-                        <span>
-                          0{idx + 1}. {srv.category}
-                        </span>
-                        <span aria-hidden="true"> · </span>
-                        <span>Requiere autorización verificada</span>
-                      </div>
-
-                      <h3 className="text-lg font-bold text-white">{srv.title}</h3>
-                      <p className="text-sm text-[#E5E7EB]/80 leading-relaxed">{srv.description}</p>
+                      <div className="text-sm text-[#E5E7EB]/65">{srv.category}</div>
+                      <h2 className="text-base font-bold text-white">{srv.title}</h2>
+                      <p className="text-sm text-[#E5E7EB]/80 leading-relaxed">
+                        {srv.description}
+                      </p>
                     </div>
 
-                    <div className="pt-4 border-t border-white/10 space-y-3">
-                      <div className="flex items-center justify-between text-xs text-[#E5E7EB]/75">
+                    <div className="pt-4 border-t border-white/10 space-y-4">
+                      <div className="flex items-center justify-between text-sm text-[#E5E7EB]/75 tabular-nums">
                         <span>{srv.durationLabel}</span>
-                        <span className="font-mono-tabular text-white">{srv.priceLabel}</span>
+                        <span className="text-white font-semibold">{srv.priceLabel}</span>
                       </div>
 
-                      <a
-                        href={buildWhatsAppLink(
-                          siteConfig.whatsappNumber,
-                          `Hola Servisoft GSM, solicito información sobre el servicio: ${srv.title}. Confirmo contar con la propiedad o autorización del dispositivo.`
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      <button
+                        type="button"
+                        onClick={() => setOrderItem(srv)}
+                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        <MessageCircle className="w-4 h-4" />
-                        <span>Solicitar información por WhatsApp</span>
-                      </a>
+                        <span>Adquirir servicio</span>
+                      </button>
                     </div>
                   </article>
                 ))}
@@ -1320,39 +1298,35 @@ export function ServisoftApp() {
 
         {/* APARTADO 4: LICENCIAS */}
         {activeSection === 'licencias' && (
-          <section id="licencias" className="py-12 lg:py-16 bg-[#080914]">
+          <section id="licencias" className="pt-24 pb-16 lg:pt-28 lg:pb-24 bg-[#080914]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
-                  <div className="text-xs text-[#E5E7EB]/70">
-                    <span>Apartado de Licencias</span>
-                    <span aria-hidden="true"> · </span>
-                    <span>Precios Editables</span>
-                  </div>
-                  <h1 className="text-2xl sm:text-3xl font-bold text-white">
-                    Licencias de Software y Servicios Digitales
+                  <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-[-0.03em]">
+                    Licencias de software y servicios digitales
                   </h1>
-                  <p className="text-sm sm:text-base text-[#E5E7EB]/80">
+                  <p className="text-base text-[#E5E7EB]/80">
                     Adquiere o renueva licencias originales, activaciones para cajas y dongles,
-                    créditos de servidor y suscripciones a esquemáticos. Estructura lista para
-                    pasarela de pagos online.
+                    créditos de servidor y suscripciones a esquemáticos.
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsAdminOpen(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#10102D] hover:bg-[#3535D9] border border-[#3535D9]/60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <CreditCard className="w-4 h-4 text-[#3535D9]" />
-                  <span>Editar precios de demostración en Panel Admin</span>
-                </button>
+                {isAdminAccount && (
+                  <button
+                    type="button"
+                    onClick={() => setIsAdminOpen(true)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0E1028] hover:bg-[#3535D9] border border-white/15 rounded-xl transition-snappy whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Sliders className="w-4 h-4 text-[#8F9BFF]" />
+                    <span>Gestionar precios en Panel Admin</span>
+                  </button>
+                )}
               </div>
 
               <div
-                role="group"
+                role="tablist"
                 aria-label="Filtrar licencias por tipo"
-                className="flex items-center gap-1.5 p-1.5 bg-[#10102D] border border-white/10 rounded-xl overflow-x-auto"
+                className="flex items-center gap-1 p-1.5 bg-[#0E1028] border border-white/10 rounded-xl overflow-x-auto"
               >
                 {LICENSE_CATEGORIES.map((cat) => {
                   const active = licenseCategory === cat;
@@ -1360,12 +1334,14 @@ export function ServisoftApp() {
                     <button
                       key={cat}
                       type="button"
+                      role="tab"
+                      aria-selected={active}
                       aria-label={cat === 'Todas' ? 'Todas las licencias' : cat}
                       onClick={() => setLicenseCategory(cat)}
-                      className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`px-3.5 py-2 text-sm font-medium rounded-lg transition-snappy whitespace-nowrap shrink-0 cursor-pointer ${
                         active
                           ? 'bg-[#3535D9] text-white'
-                          : 'text-[#E5E7EB] hover:text-white hover:bg-white/5'
+                          : 'text-[#E5E7EB]/80 hover:text-white hover:bg-white/5'
                       }`}
                     >
                       {cat === 'Todas' ? 'Todas las licencias' : cat}
@@ -1378,10 +1354,10 @@ export function ServisoftApp() {
                 {filteredLicenses.map((lic) => (
                   <article
                     key={lic.id}
-                    className="bg-[#10102D] border border-white/10 hover:border-[#3535D9]/60 rounded-xl p-6 flex flex-col justify-between space-y-6 transition-colors"
+                    className="bg-[#0E1028] border border-white/10 hover:border-[#3535D9]/60 rounded-2xl p-6 flex flex-col justify-between space-y-6 transition-snappy"
                   >
                     <div className="space-y-3">
-                      <div className="text-xs text-[#E5E7EB]/70">
+                      <div className="text-sm text-[#E5E7EB]/65">
                         <span>{lic.category}</span>
                         <span aria-hidden="true"> · </span>
                         <span>
@@ -1393,41 +1369,25 @@ export function ServisoftApp() {
                         </span>
                       </div>
 
-                      <h3 className="text-lg font-bold text-white">{lic.title}</h3>
-                      <p className="text-sm text-[#E5E7EB]/80 leading-relaxed">{lic.description}</p>
+                      <h2 className="text-base font-bold text-white">{lic.title}</h2>
+                      <p className="text-sm text-[#E5E7EB]/80 leading-relaxed">
+                        {lic.description}
+                      </p>
                     </div>
 
                     <div className="pt-4 border-t border-white/10 space-y-4">
-                      <div className="grid grid-cols-2 gap-2 p-3 rounded-lg bg-[#080914] border border-white/10 text-xs">
-                        <div>
-                          <span className="text-[#E5E7EB]/60 block">Duración</span>
-                          <strong className="text-white font-medium">{lic.durationLabel}</strong>
-                        </div>
-                        <div>
-                          <span className="text-[#E5E7EB]/60 block">Precio (Editable)</span>
-                          <strong className="text-white font-mono-tabular">{lic.priceLabel}</strong>
-                        </div>
+                      <div className="flex items-center justify-between text-sm tabular-nums">
+                        <span className="text-[#E5E7EB]/70">{lic.durationLabel}</span>
+                        <strong className="text-white font-semibold">{lic.priceLabel}</strong>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCheckoutSubmitted(false);
-                            setCheckoutItem(lic);
-                          }}
-                          className="px-3 py-2.5 text-xs font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          Comprar o Solicitar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setIsAdminOpen(true)}
-                          className="px-3 py-2.5 text-xs font-semibold text-[#E5E7EB] bg-[#080914] hover:bg-white/10 border border-white/15 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          Editar precio
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setOrderItem(lic)}
+                        className="w-full px-4 py-2.5 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Comprar o solicitar
+                      </button>
                     </div>
                   </article>
                 ))}
@@ -1438,24 +1398,16 @@ export function ServisoftApp() {
 
         {/* APARTADO 5: TUTORIALES */}
         {activeSection === 'tutoriales' && (
-          <section
-            id="tutoriales"
-            className="py-12 lg:py-16 bg-gradient-to-b from-[#080914] via-[#10102D]/40 to-[#080914]"
-          >
+          <section id="tutoriales" className="pt-24 pb-16 lg:pt-28 lg:pb-24 bg-[#080914]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
-                  <div className="text-xs text-[#E5E7EB]/70">
-                    <span>Apartado de Tutoriales</span>
-                    <span aria-hidden="true"> · </span>
-                    <span>Biblioteca de Contenido Técnico</span>
-                  </div>
-                  <h1 className="text-2xl sm:text-3xl font-bold text-white">
-                    Tutoriales y Recursos para Técnicos GSM
+                  <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-[-0.03em]">
+                    Tutoriales y recursos para técnicos GSM
                   </h1>
-                  <p className="text-sm sm:text-base text-[#E5E7EB]/80">
+                  <p className="text-base text-[#E5E7EB]/80">
                     Consulta procedimientos de instalación de herramientas, configuración de
-                    drivers, diagnóstico de errores de comunicación y boletines de actualización.
+                    drivers, diagnóstico de errores y notas de actualización.
                   </p>
                 </div>
 
@@ -1471,16 +1423,16 @@ export function ServisoftApp() {
                       value={tutorialSearch}
                       onChange={(e) => setTutorialSearch(e.target.value)}
                       placeholder="Buscar guía, USB, NVRAM, particiones..."
-                      className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#10102D] border border-white/15 focus:border-[#3535D9] rounded-lg text-white placeholder:text-[#E5E7EB]/50 outline-none"
+                      className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0E1028] border border-white/15 focus:border-[#3535D9] rounded-xl text-white placeholder:text-[#E5E7EB]/50 outline-none transition-colors"
                     />
                   </div>
                 </div>
               </div>
 
               <div
-                role="group"
+                role="tablist"
                 aria-label="Filtrar tutoriales por categoría"
-                className="flex flex-wrap items-center gap-1.5 p-1.5 bg-[#10102D] border border-white/10 rounded-xl"
+                className="flex flex-wrap items-center gap-1 p-1.5 bg-[#0E1028] border border-white/10 rounded-xl"
               >
                 {TUTORIAL_CATEGORIES.map((cat) => {
                   const active = tutorialCategory === cat;
@@ -1488,11 +1440,13 @@ export function ServisoftApp() {
                     <button
                       key={cat}
                       type="button"
+                      role="tab"
+                      aria-selected={active}
                       onClick={() => setTutorialCategory(cat)}
-                      className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`px-3.5 py-2 text-sm font-medium rounded-lg transition-snappy whitespace-nowrap shrink-0 cursor-pointer ${
                         active
                           ? 'bg-[#3535D9] text-white'
-                          : 'text-[#E5E7EB] hover:text-white hover:bg-white/5'
+                          : 'text-[#E5E7EB]/80 hover:text-white hover:bg-white/5'
                       }`}
                     >
                       {cat}
@@ -1502,8 +1456,8 @@ export function ServisoftApp() {
               </div>
 
               {filteredTutorials.length === 0 ? (
-                <div className="p-8 rounded-xl bg-[#10102D] border border-white/10 text-center space-y-3">
-                  <p className="text-sm font-semibold text-white">
+                <div className="p-10 rounded-2xl bg-[#0E1028] border border-white/10 text-center space-y-4">
+                  <p className="text-base font-semibold text-white">
                     No se encontraron tutoriales para esta búsqueda.
                   </p>
                   <button
@@ -1512,7 +1466,7 @@ export function ServisoftApp() {
                       setTutorialCategory('Todos');
                       setTutorialSearch('');
                     }}
-                    className="px-4 py-2 text-xs font-semibold bg-[#3535D9] text-white rounded-lg cursor-pointer"
+                    className="px-5 py-2.5 text-sm font-semibold bg-[#3535D9] hover:bg-[#2929B8] text-white rounded-xl transition-snappy cursor-pointer"
                   >
                     Mostrar todos los recursos
                   </button>
@@ -1522,29 +1476,29 @@ export function ServisoftApp() {
                   {filteredTutorials.map((tut) => (
                     <article
                       key={tut.id}
-                      className="bg-[#10102D] border border-white/10 hover:border-[#3535D9]/60 rounded-xl p-6 flex flex-col justify-between space-y-5 transition-colors"
+                      className="bg-[#0E1028] border border-white/10 hover:border-[#3535D9]/60 rounded-2xl p-6 flex flex-col justify-between space-y-6 transition-snappy"
                     >
                       <div className="space-y-3">
-                        <div className="flex items-center justify-between text-xs text-[#E5E7EB]/70">
+                        <div className="flex items-center justify-between text-sm text-[#E5E7EB]/65">
                           <span>{tut.category}</span>
                           <span>{tut.durationLabel}</span>
                         </div>
 
-                        <h3 className="text-lg font-bold text-white">{tut.title}</h3>
+                        <h2 className="text-base font-bold text-white">{tut.title}</h2>
                         <p className="text-sm text-[#E5E7EB]/80 leading-relaxed">
                           {tut.description}
                         </p>
 
-                        <div className="text-xs text-[#E5E7EB]/70 pt-2">
+                        <p className="text-sm text-[#E5E7EB]/65 pt-1">
                           {tut.features.join(' · ')}
-                        </div>
+                        </p>
                       </div>
 
                       <div className="pt-4 border-t border-white/10">
                         <button
                           type="button"
                           onClick={() => setSelectedDetailItem(tut)}
-                          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#080914] hover:bg-[#3535D9] border border-[#3535D9]/50 rounded-lg transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-2 text-sm font-semibold text-[#8F9BFF] hover:text-white transition-colors cursor-pointer"
                         >
                           <BookOpen className="w-4 h-4" />
                           <span>Abrir guía técnica completa</span>
@@ -1558,7 +1512,7 @@ export function ServisoftApp() {
           </section>
         )}
 
-        {/* APARTADO 6: APP BETA .1 / ORIÓN STORE (ANDROID .APK, PC .EXE, MAC .DMG, IPHONE .IPA) */}
+        {/* APARTADO 6: APP BETA .1 (Strictly Minimal 2-Button Download View) */}
         {activeSection === 'orion-beta' && (
           <OrionStoreBetaView
             onOpenLegalPage={(pageId) => {
@@ -1570,51 +1524,38 @@ export function ServisoftApp() {
 
         {/* APARTADO 7: PREGUNTAS FRECUENTES (FAQ) */}
         {activeSection === 'faq' && (
-          <section
-            id="faq"
-            className="py-12 lg:py-16 bg-gradient-to-b from-[#080914] via-[#10102D]/30 to-[#080914]"
-          >
+          <section id="faq" className="pt-24 pb-16 lg:pt-28 lg:pb-24 bg-[#080914]">
             <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-              <div className="space-y-3 text-center">
-                <div className="text-xs text-[#E5E7EB]/70">
-                  <span>Apartado de Preguntas Frecuentes</span>
-                  <span aria-hidden="true"> · </span>
-                  <span>Soporte al Técnico</span>
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-bold text-white">
-                  Preguntas Frecuentes (FAQ)
+              <div className="space-y-3">
+                <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-[-0.03em]">
+                  Preguntas frecuentes
                 </h1>
-                <p className="text-sm sm:text-base text-[#E5E7EB]/80">
-                  Resolvemos las dudas más habituales sobre adquisición de licencias, descargas Beta
+                <p className="text-base text-[#E5E7EB]/80">
+                  Resolvemos las dudas habituales sobre adquisición de licencias, descargas Beta
                   .1, requisitos de liberación y canales de soporte.
                 </p>
               </div>
 
-              <div className="space-y-3">
+              <div className="divide-y divide-white/10 border-t border-b border-white/10">
                 {FAQ_ITEMS.map((item) => {
                   const isOpen = openFaqId === item.id;
                   return (
-                    <div
-                      key={item.id}
-                      className="bg-[#10102D] border border-white/10 rounded-xl overflow-hidden"
-                    >
+                    <div key={item.id}>
                       <button
                         type="button"
                         onClick={() => setOpenFaqId(isOpen ? '' : item.id)}
                         aria-expanded={isOpen}
-                        className="w-full px-6 py-4 text-left flex items-center justify-between gap-4 hover:bg-white/5 transition-colors cursor-pointer"
+                        className="w-full py-5 text-left flex items-center justify-between gap-4 hover:text-[#9BA7FF] transition-colors cursor-pointer"
                       >
-                        <span className="text-sm sm:text-base font-semibold text-white">
-                          {item.question}
-                        </span>
+                        <span className="text-base font-semibold text-white">{item.question}</span>
                         <ChevronDown
-                          className={`w-5 h-5 text-[#3535D9] shrink-0 transition-transform duration-150 ${
+                          className={`w-5 h-5 text-[#7C8CFF] shrink-0 transition-transform duration-200 ${
                             isOpen ? 'rotate-180' : ''
                           }`}
                         />
                       </button>
                       {isOpen && (
-                        <div className="px-6 pb-5 pt-1 text-sm text-[#E5E7EB]/85 leading-relaxed border-t border-white/5">
+                        <div className="pb-5 text-base text-[#E5E7EB]/80 leading-relaxed max-w-3xl">
                           {item.answer}
                         </div>
                       )}
@@ -1628,35 +1569,27 @@ export function ServisoftApp() {
 
         {/* APARTADO 8: CONTACTO Y SOPORTE */}
         {activeSection === 'contacto' && (
-          <section id="contacto" className="py-12 lg:py-16 bg-[#080914]">
+          <section id="contacto" className="pt-24 pb-16 lg:pt-28 lg:pb-24 bg-[#080914]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-                <div className="lg:col-span-5 space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+                <div className="lg:col-span-5 space-y-8">
                   <div className="space-y-3">
-                    <div className="text-xs text-[#E5E7EB]/70">
-                      <span>Apartado de Contacto</span>
-                      <span aria-hidden="true"> · </span>
-                      <span>Datos Editables en Panel Admin</span>
-                    </div>
-                    <h1 className="text-2xl sm:text-3xl font-bold text-white">
-                      Contacto y Soporte Técnico
+                    <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-[-0.03em]">
+                      Contacto y soporte técnico
                     </h1>
-                    <p className="text-sm text-[#E5E7EB]/80 leading-relaxed">
-                      ¿Necesitas verificar disponibilidad de una licencia, consultar por un servicio
-                      autorizado o recibir asistencia técnica? Escríbenos por WhatsApp o completa el
-                      formulario validado.
+                    <p className="text-base text-[#E5E7EB]/80 leading-relaxed">
+                      Escríbenos por WhatsApp, consulta al asistente Hermes GSM o completa el
+                      formulario validado para recibir asesoramiento técnico.
                     </p>
                   </div>
 
-                  <div className="p-6 rounded-xl bg-[#10102D] border border-white/10 space-y-5">
-                    <div className="flex items-start gap-3.5">
-                      <MessageCircle className="w-5 h-5 text-[#3535D9] shrink-0 mt-0.5" />
+                  <div className="divide-y divide-white/10 border-t border-b border-white/10">
+                    <div className="py-5 flex items-start gap-4">
+                      <MessageCircle className="w-5 h-5 text-[#7C8CFF] shrink-0 mt-0.5" />
                       <div className="space-y-1">
-                        <h3 className="text-sm font-semibold text-white">
-                          Atención Directa WhatsApp
-                        </h3>
-                        <p className="text-xs text-[#E5E7EB]/75 font-mono-tabular">
-                          +{siteConfig.whatsappNumber} [Número Demo Editable]
+                        <h2 className="text-base font-semibold text-white">WhatsApp directo</h2>
+                        <p className="text-sm text-[#E5E7EB]/75 tabular-nums">
+                          +{siteConfig.whatsappNumber}
                         </p>
                         <a
                           href={buildWhatsAppLink(
@@ -1665,27 +1598,27 @@ export function ServisoftApp() {
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3535D9] hover:underline pt-1"
+                          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#8F9BFF] hover:text-white pt-1 transition-colors"
                         >
-                          <span>Iniciar conversación en WhatsApp</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          <span>Iniciar conversación</span>
+                          <ArrowRight className="w-4 h-4" />
                         </a>
                       </div>
                     </div>
 
-                    <div className="flex items-start gap-3.5 pt-4 border-t border-white/10">
-                      <Mail className="w-5 h-5 text-[#3535D9] shrink-0 mt-0.5" />
+                    <div className="py-5 flex items-start gap-4">
+                      <Mail className="w-5 h-5 text-[#7C8CFF] shrink-0 mt-0.5" />
                       <div className="space-y-1">
-                        <h3 className="text-sm font-semibold text-white">Correo Electrónico</h3>
-                        <p className="text-xs text-[#E5E7EB]/80">{siteConfig.contactEmail}</p>
+                        <h2 className="text-base font-semibold text-white">Correo electrónico</h2>
+                        <p className="text-sm text-[#E5E7EB]/80">{siteConfig.contactEmail}</p>
                       </div>
                     </div>
 
-                    <div className="flex items-start gap-3.5 pt-4 border-t border-white/10">
-                      <Clock className="w-5 h-5 text-[#3535D9] shrink-0 mt-0.5" />
+                    <div className="py-5 flex items-start gap-4">
+                      <Clock className="w-5 h-5 text-[#7C8CFF] shrink-0 mt-0.5" />
                       <div className="space-y-1">
-                        <h3 className="text-sm font-semibold text-white">Horario de Atención</h3>
-                        <p className="text-xs text-[#E5E7EB]/80">{siteConfig.businessHours}</p>
+                        <h2 className="text-base font-semibold text-white">Horario de atención</h2>
+                        <p className="text-sm text-[#E5E7EB]/80">{siteConfig.businessHours}</p>
                       </div>
                     </div>
                   </div>
@@ -1695,20 +1628,19 @@ export function ServisoftApp() {
                   <form
                     onSubmit={handleContactSubmit}
                     noValidate
-                    className="bg-[#10102D] border border-white/10 rounded-xl p-6 sm:p-8 space-y-5"
+                    className="bg-[#0E1028] border border-white/12 rounded-2xl p-6 sm:p-8 space-y-5"
                   >
-                    <div className="border-b border-white/10 pb-4">
-                      <h2 className="text-lg font-bold text-white">
-                        Formulario de Consulta Técnica y Solicitud de Servicios
+                    <div className="border-b border-white/10 pb-4 space-y-1">
+                      <h2 className="text-xl font-bold text-white">
+                        Formulario de consulta técnica
                       </h2>
-                      <p className="text-xs text-[#E5E7EB]/75 mt-1">
-                        Completa todos los campos. Si has iniciado sesión con Google, tu consulta
-                        queda respaldada de forma segura en Firestore.
+                      <p className="text-sm text-[#E5E7EB]/75">
+                        Completa los campos para enviar tu solicitud de servicio o licencia.
                       </p>
                     </div>
 
                     {formSuccess && (
-                      <div className="p-4 rounded-lg bg-emerald-950/60 border border-emerald-500/40 flex items-start gap-3 text-xs sm:text-sm text-emerald-200">
+                      <div className="p-4 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex items-start gap-3 text-sm text-emerald-200">
                         <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
                         <span>{formSuccess}</span>
                       </div>
@@ -1718,7 +1650,7 @@ export function ServisoftApp() {
                       <div>
                         <label
                           htmlFor="contact-name"
-                          className="block text-xs font-medium text-[#E5E7EB] mb-1.5"
+                          className="block text-sm font-medium text-[#E5E7EB] mb-1.5"
                         >
                           Nombre completo o taller
                         </label>
@@ -1728,17 +1660,17 @@ export function ServisoftApp() {
                           value={senderName}
                           onChange={(e) => setSenderName(e.target.value)}
                           placeholder="Ej. Laboratorio Técnico GSM"
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-lg text-white outline-none"
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-xl text-white outline-none transition-colors"
                         />
                         {formErrors.senderName && (
-                          <p className="text-xs text-red-400 mt-1">{formErrors.senderName}</p>
+                          <p className="text-sm text-red-400 mt-1">{formErrors.senderName}</p>
                         )}
                       </div>
 
                       <div>
                         <label
                           htmlFor="contact-email"
-                          className="block text-xs font-medium text-[#E5E7EB] mb-1.5"
+                          className="block text-sm font-medium text-[#E5E7EB] mb-1.5"
                         >
                           Correo electrónico
                         </label>
@@ -1748,10 +1680,10 @@ export function ServisoftApp() {
                           value={senderEmail}
                           onChange={(e) => setSenderEmail(e.target.value)}
                           placeholder="tecnico@ejemplo.com"
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-lg text-white outline-none"
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-xl text-white outline-none transition-colors"
                         />
                         {formErrors.senderEmail && (
-                          <p className="text-xs text-red-400 mt-1">{formErrors.senderEmail}</p>
+                          <p className="text-sm text-red-400 mt-1">{formErrors.senderEmail}</p>
                         )}
                       </div>
                     </div>
@@ -1759,9 +1691,9 @@ export function ServisoftApp() {
                     <div>
                       <label
                         htmlFor="contact-subject"
-                        className="block text-xs font-medium text-[#E5E7EB] mb-1.5"
+                        className="block text-sm font-medium text-[#E5E7EB] mb-1.5"
                       >
-                        Asunto (Herramienta, Licencia o Servicio)
+                        Asunto
                       </label>
                       <input
                         id="contact-subject"
@@ -1769,17 +1701,17 @@ export function ServisoftApp() {
                         value={subject}
                         onChange={(e) => setSubject(e.target.value)}
                         placeholder="Ej. Consulta de licencia anual o servicio de liberación"
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-lg text-white outline-none"
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-xl text-white outline-none transition-colors"
                       />
                       {formErrors.subject && (
-                        <p className="text-xs text-red-400 mt-1">{formErrors.subject}</p>
+                        <p className="text-sm text-red-400 mt-1">{formErrors.subject}</p>
                       )}
                     </div>
 
                     <div>
                       <label
                         htmlFor="contact-message"
-                        className="block text-xs font-medium text-[#E5E7EB] mb-1.5"
+                        className="block text-sm font-medium text-[#E5E7EB] mb-1.5"
                       >
                         Mensaje y detalles técnicos
                       </label>
@@ -1789,29 +1721,28 @@ export function ServisoftApp() {
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
                         placeholder="Describe el modelo, herramienta, número de serie (S/N) o consulta técnica..."
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-lg text-white outline-none"
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-xl text-white outline-none transition-colors"
                       />
                       {formErrors.message && (
-                        <p className="text-xs text-red-400 mt-1">{formErrors.message}</p>
+                        <p className="text-sm text-red-400 mt-1">{formErrors.message}</p>
                       )}
                     </div>
 
                     <div>
-                      <label className="flex items-start gap-2.5 text-xs text-[#E5E7EB]/85 cursor-pointer">
+                      <label className="flex items-start gap-2.5 text-sm text-[#E5E7EB]/85 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={ownershipConfirmed}
                           onChange={(e) => setOwnershipConfirmed(e.target.checked)}
-                          className="mt-0.5 h-4 w-4 accent-[#3535D9]"
+                          className="mt-1 h-4 w-4 accent-[#3535D9]"
                         />
                         <span>
-                          Confirmo que cualquier servicio técnico solicitado se realizará sobre
-                          dispositivos cuya propiedad o autorización legítima puede verificarse, y
-                          acepto la{' '}
+                          Confirmo que cualquier servicio solicitado se realizará sobre dispositivos
+                          cuya propiedad o autorización legítima puede verificarse, y acepto la{' '}
                           <button
                             type="button"
                             onClick={() => setActiveLegalPageId('privacidad')}
-                            className="underline text-white hover:text-[#3535D9] cursor-pointer"
+                            className="underline text-white hover:text-[#8F9BFF] cursor-pointer"
                           >
                             Política de privacidad
                           </button>
@@ -1819,16 +1750,16 @@ export function ServisoftApp() {
                         </span>
                       </label>
                       {formErrors.ownershipConfirmed && (
-                        <p className="text-xs text-red-400 mt-1">{formErrors.ownershipConfirmed}</p>
+                        <p className="text-sm text-red-400 mt-1">{formErrors.ownershipConfirmed}</p>
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+                    <div className="flex justify-end pt-2">
                       <button
                         type="submit"
-                        className="px-6 py-3 text-xs font-bold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-lg transition-colors cursor-pointer"
+                        className="px-6 py-3 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy cursor-pointer"
                       >
-                        Enviar consulta validada
+                        Enviar consulta
                       </button>
                     </div>
                   </form>
@@ -1839,43 +1770,40 @@ export function ServisoftApp() {
         )}
       </main>
 
-      {/* PIE DE PÁGINA (FOOTER) */}
-      <footer className="bg-[#10102D] border-t border-white/10 text-[#E5E7EB] pt-12 pb-10">
+      {/* QUIET ARCHITECTURAL FOOTER */}
+      <footer className="bg-[#0B0D20] border-t border-white/10 text-[#E5E7EB] pt-14 pb-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
             <div className="lg:col-span-4 space-y-4">
               <div className="flex items-center gap-3">
-                <ServisoftLogoMark size={38} />
-                <span className="text-lg font-extrabold text-white tracking-tight">
+                <ServisoftLogoMark size={36} />
+                <span className="text-lg font-extrabold text-white tracking-[-0.02em]">
                   SERVISOFT GSM
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-[#E5E7EB]/80 leading-relaxed">
-                Centro profesional de herramientas de software, licencias digitales, recursos
-                técnicos y servicios especializados de liberación, desbloqueo y mantenimiento para
-                técnicos de telefonía móvil (Beta .1 Android, PC, Mac y iPhone).
+              <p className="text-sm text-[#E5E7EB]/75 leading-relaxed">
+                Herramientas de software, licencias digitales, recursos técnicos y servicios
+                especializados para laboratorios de telefonía móvil.
               </p>
-              <div className="text-xs text-[#E5E7EB]/70 space-y-1">
+              <div className="text-sm text-[#E5E7EB]/70 space-y-1 tabular-nums">
                 <p>Soporte: {siteConfig.contactEmail}</p>
-                <p>WhatsApp: +{siteConfig.whatsappNumber} [Demo Editable]</p>
+                <p>WhatsApp: +{siteConfig.whatsappNumber}</p>
                 <p>
-                  Cookies Analíticas:{' '}
+                  Cookies analíticas:{' '}
                   {activeCookieState.analyticsActive ? 'Autorizadas' : 'Bloqueadas'}
                 </p>
               </div>
             </div>
 
             <div className="lg:col-span-3 space-y-3">
-              <h3 className="text-xs font-bold text-white tracking-wider">
-                Apartados de la Plataforma
-              </h3>
-              <ul className="space-y-2 text-xs text-[#E5E7EB]/80">
+              <h3 className="text-sm font-bold text-white">Apartados</h3>
+              <ul className="space-y-2 text-sm text-[#E5E7EB]/75">
                 {APP_SECTIONS.map((sec) => (
                   <li key={sec.id}>
                     <button
                       type="button"
                       onClick={() => navigateToSection(sec.id)}
-                      className="hover:text-white hover:underline transition-colors cursor-pointer"
+                      className="hover:text-white transition-colors cursor-pointer"
                     >
                       {sec.label}
                     </button>
@@ -1885,10 +1813,8 @@ export function ServisoftApp() {
             </div>
 
             <div className="lg:col-span-5 space-y-3">
-              <h3 className="text-xs font-bold text-white tracking-wider">
-                10 Apartados Legales (Web + Requisitos Orión Store)
-              </h3>
-              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#E5E7EB]/80">
+              <h3 className="text-sm font-bold text-white">Documentación legal</h3>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-[#E5E7EB]/75">
                 {LEGAL_DOCUMENTS.map((docItem) => (
                   <li key={docItem.id}>
                     <button
@@ -1897,9 +1823,9 @@ export function ServisoftApp() {
                         setActiveLegalPageId(docItem.id);
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
-                      className="text-left hover:text-white hover:underline transition-colors cursor-pointer"
+                      className="text-left hover:text-white transition-colors cursor-pointer"
                     >
-                      {docItem.number}. {docItem.title}
+                      {docItem.title}
                     </button>
                   </li>
                 ))}
@@ -1908,23 +1834,23 @@ export function ServisoftApp() {
                 <button
                   type="button"
                   onClick={() => setIsCookieModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 text-xs text-white font-semibold hover:text-[#3535D9] underline cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-sm text-white font-medium hover:text-[#8F9BFF] underline cursor-pointer"
                 >
-                  <Sliders className="w-3.5 h-3.5" />
-                  <span>Modificar preferencias de cookies</span>
+                  <Sliders className="w-4 h-4" />
+                  <span>Preferencias de cookies</span>
                 </button>
               </div>
             </div>
           </div>
 
-          <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#E5E7EB]/70">
-            <p>© 2026 Servisoft GSM · Release v0.1.0-beta.1. Todos los derechos reservados.</p>
-            <div className="flex flex-wrap items-center gap-4">
+          <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[#E5E7EB]/65">
+            <p>© 2026 Servisoft GSM. Todos los derechos reservados.</p>
+            <div className="flex flex-wrap items-center gap-5">
               <a
                 href={siteConfig.socialLinks.telegram}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-white"
+                className="hover:text-white transition-colors"
               >
                 Telegram
               </a>
@@ -1932,7 +1858,7 @@ export function ServisoftApp() {
                 href={siteConfig.socialLinks.youtube}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-white"
+                className="hover:text-white transition-colors"
               >
                 YouTube
               </a>
@@ -1940,7 +1866,7 @@ export function ServisoftApp() {
                 href={siteConfig.socialLinks.instagram}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-white"
+                className="hover:text-white transition-colors"
               >
                 Instagram
               </a>
@@ -1948,52 +1874,6 @@ export function ServisoftApp() {
           </div>
         </div>
       </footer>
-
-      {/* BARRA INFERIOR DE NAVEGACIÓN CON ICONOS PARA ANDROID / MÓVIL (Y ACCESO RÁPIDO) */}
-      <nav
-        aria-label="Barra inferior de navegación Android"
-        className="fixed bottom-0 inset-x-0 z-40 bg-[#080914]/95 backdrop-blur-md border-t border-[#3535D9]/50 shadow-2xl"
-      >
-        <div className="max-w-3xl mx-auto grid grid-cols-6 h-16 px-1">
-          {[
-            { id: 'inicio' as AppSectionId, label: 'Inicio', icon: Home },
-            { id: 'herramientas' as AppSectionId, label: 'Herramientas', icon: Wrench },
-            { id: 'servicios' as AppSectionId, label: 'Servicios', icon: ShieldCheck },
-            { id: 'licencias' as AppSectionId, label: 'Licencias', icon: CreditCard },
-            { id: 'orion-beta' as AppSectionId, label: 'Beta .1', icon: Download },
-          ].map((tab) => {
-            const TabIcon = tab.icon;
-            const active = activeSection === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => navigateToSection(tab.id)}
-                className={`flex flex-col items-center justify-center gap-1 rounded-lg transition-colors cursor-pointer ${
-                  active
-                    ? 'text-white font-bold bg-[#3535D9]/25'
-                    : 'text-[#E5E7EB]/70 hover:text-white'
-                }`}
-              >
-                <TabIcon className={`w-5 h-5 ${active ? 'text-[#3535D9]' : ''}`} />
-                <span className="text-[11px] leading-none truncate max-w-full px-1">
-                  {tab.label}
-                </span>
-              </button>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Abrir todos los apartados desde la barra inferior"
-            className="flex flex-col items-center justify-center gap-1 rounded-lg text-[#E5E7EB]/70 hover:text-white transition-colors cursor-pointer"
-          >
-            <Menu className="w-5 h-5" />
-            <span className="text-[11px] leading-none">Más</span>
-          </button>
-        </div>
-      </nav>
 
       {/* Detail Modal for Tool or Tutorial */}
       {selectedDetailItem && (
@@ -2003,10 +1883,10 @@ export function ServisoftApp() {
           aria-labelledby="item-detail-title"
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <div className="bg-[#10102D] border border-[#3535D9]/60 rounded-xl max-w-xl w-full p-6 space-y-5 shadow-2xl">
+          <div className="bg-[#0E1028] border border-white/15 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl">
             <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
               <div>
-                <div className="text-xs text-[#E5E7EB]/70">
+                <div className="text-sm text-[#E5E7EB]/65">
                   <span>{selectedDetailItem.category}</span>
                   <span aria-hidden="true"> · </span>
                   <span>{selectedDetailItem.durationLabel}</span>
@@ -2019,195 +1899,96 @@ export function ServisoftApp() {
                 type="button"
                 onClick={() => setSelectedDetailItem(null)}
                 aria-label="Cerrar detalles"
-                className="p-1.5 text-[#E5E7EB]/70 hover:text-white rounded-lg cursor-pointer"
+                className="p-2 text-[#E5E7EB]/70 hover:text-white rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-sm text-[#E5E7EB]/85 leading-relaxed">
+            <p className="text-base text-[#E5E7EB]/85 leading-relaxed">
               {selectedDetailItem.description}
             </p>
 
-            <div className="p-4 rounded-lg bg-[#080914] border border-white/10 space-y-2">
-              <h3 className="text-xs font-semibold text-white">
-                Especificaciones y puntos clave:
-              </h3>
-              <ul className="space-y-1.5 text-xs text-[#E5E7EB]/85 list-disc list-inside">
+            <div className="pt-3 border-t border-white/10 space-y-2">
+              <h3 className="text-sm font-semibold text-white">Especificaciones clave</h3>
+              <ul className="space-y-1.5 text-sm text-[#E5E7EB]/85 list-disc list-inside">
                 {selectedDetailItem.features.map((f) => (
                   <li key={f}>{f}</li>
                 ))}
               </ul>
             </div>
 
-            <div className="p-3.5 rounded-lg bg-[#080914] border border-[#3535D9]/40 text-xs text-[#E5E7EB]/80">
-              Nota: Esta ficha corresponde a contenido de demostración editable. Todos los
-              procedimientos y herramientas deben emplearse exclusivamente en dispositivos con
-              propiedad o autorización verificada.
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
-              <span className="text-sm font-mono-tabular font-bold text-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
+              <span className="text-base tabular-nums font-bold text-white">
                 {selectedDetailItem.priceLabel}
               </span>
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setSelectedDetailItem(null)}
-                  className="px-4 py-2 text-xs font-semibold text-[#E5E7EB] bg-[#080914] hover:bg-white/10 border border-white/15 rounded-lg cursor-pointer"
+                  className="px-4 py-2 text-sm font-medium text-[#E5E7EB] hover:text-white cursor-pointer"
                 >
                   Cerrar
                 </button>
-                <a
-                  href={buildWhatsAppLink(
-                    siteConfig.whatsappNumber,
-                    `Hola Servisoft GSM, deseo más detalles sobre: ${selectedDetailItem.title}`
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-lg"
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedDetailItem;
+                    setSelectedDetailItem(null);
+                    setOrderItem(target);
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy cursor-pointer"
                 >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Consultar por WhatsApp</span>
-                </a>
+                  <span>Adquirir ahora</span>
+                </button>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Payment Gateway Readiness & License Order Modal */}
-      {checkoutItem && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="checkout-modal-title"
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div className="bg-[#10102D] border border-[#3535D9]/60 rounded-xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <div className="flex items-center gap-2.5">
-                <CreditCard className="w-5 h-5 text-[#3535D9]" />
-                <h2 id="checkout-modal-title" className="text-lg font-bold text-white">
-                  Solicitud de Licencia / Módulo de Pago
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCheckoutItem(null)}
-                aria-label="Cerrar módulo de solicitud de licencia"
-                className="p-1.5 text-[#E5E7EB]/70 hover:text-white rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-4 rounded-lg bg-[#080914] border border-white/10 space-y-1">
-              <div className="text-xs text-[#E5E7EB]/70">{checkoutItem.category}</div>
-              <div className="text-base font-bold text-white">{checkoutItem.title}</div>
-              <div className="text-xs text-[#E5E7EB]/80 flex items-center justify-between pt-2">
-                <span>Vigencia: {checkoutItem.durationLabel}</span>
-                <strong className="font-mono-tabular text-white">{checkoutItem.priceLabel}</strong>
-              </div>
-            </div>
-
-            {checkoutSubmitted ? (
-              <div className="p-4 rounded-lg bg-emerald-950/60 border border-emerald-500/40 space-y-3 text-xs text-emerald-200">
-                <div className="flex items-center gap-2 font-semibold text-white">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span>Orden de licencia pre-registrada</span>
-                </div>
-                <p>
-                  La estructura de orden está lista para conectar con pasarela de pagos (Stripe /
-                  MercadoPago / PayPal) o finalizarse directamente con un asesor por WhatsApp.
-                </p>
-                <a
-                  href={buildWhatsAppLink(
-                    siteConfig.whatsappNumber,
-                    `Hola Servisoft GSM, deseo activar la licencia: ${checkoutItem.title} (${checkoutItem.priceLabel}). S/N o Usuario: ${checkoutSerial}. Correo: ${checkoutEmail}`
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#3535D9] text-white font-semibold rounded-lg"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Enviar orden a WhatsApp para activación</span>
-                </a>
-              </div>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setCheckoutSubmitted(true);
-                }}
-                className="space-y-4"
-              >
-                <div>
-                  <label className="block text-xs text-[#E5E7EB] mb-1">
-                    Usuario de la herramienta o Número de Serie (S/N de Box / Dongle)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={checkoutSerial}
-                    onChange={(e) => setCheckoutSerial(e.target.value)}
-                    placeholder="Ej. SN-4829104 o usuario registrado"
-                    className="w-full px-3.5 py-2 text-sm bg-[#080914] border border-white/20 rounded-lg text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#E5E7EB] mb-1">
-                    Correo electrónico para recepción de licencia
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={checkoutEmail}
-                    onChange={(e) => setCheckoutEmail(e.target.value)}
-                    placeholder="tu-correo@taller.com"
-                    className="w-full px-3.5 py-2 text-sm bg-[#080914] border border-white/20 rounded-lg text-white"
-                  />
-                </div>
-                <div className="flex justify-end gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setCheckoutItem(null)}
-                    className="px-4 py-2 text-xs font-semibold text-[#E5E7EB] bg-[#080914] border border-white/15 rounded-lg cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 text-xs font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-lg cursor-pointer"
-                  >
-                    Continuar con la orden
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Live Speech-to-Speech Translation Modal (Gemini Live API) */}
-      <LiveTranslatorModal
-        isOpen={isTranslatorOpen}
-        onClose={() => setIsTranslatorOpen(false)}
-      />
-
-      {/* Admin Panel Modal (Firestore CRUD for Tools, Services, Licenses, Tutorials & Config) */}
-      <AdminPanelModal
-        isOpen={isAdminOpen}
-        onClose={() => setIsAdminOpen(false)}
-        user={user}
-        onSignIn={handleGoogleSignIn}
-        onSignOut={handleGoogleSignOut}
-        catalogItems={catalogItems}
-        onSaveCatalogItem={handleSaveCatalogItem}
-        onDeleteCatalogItem={handleDeleteCatalogItem}
+      {/* Service & License Acquisition Modal (WhatsApp + Email Delivery) */}
+      <ServiceOrderModal
+        item={orderItem}
+        onClose={() => setOrderItem(null)}
         siteConfig={siteConfig}
-        onSaveSiteConfig={handleSaveSiteConfig}
+        authToken={authToken}
       />
+
+      {/* Hermes GSM Floating AI Chatbot */}
+      <HermesGsmChat
+        isOpen={isHermesOpen}
+        onOpen={() => setIsHermesOpen(true)}
+        onClose={() => setIsHermesOpen(false)}
+        servicesCount={filteredServices.length}
+        totalCatalogCount={catalogItems.length}
+      />
+
+      {/* Username & Password Auth Modal */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        initialMode={authModalMode}
+        onAuthenticated={handleAuthenticated}
+      />
+
+      {/* Admin Panel Modal (Rendered ONLY when signed in as ServisoftGSM) */}
+      {isAdminAccount && (
+        <AdminPanelModal
+          isOpen={isAdminOpen}
+          onClose={() => setIsAdminOpen(false)}
+          account={account}
+          authToken={authToken}
+          user={user}
+          onSignIn={handleGoogleSignIn}
+          onSignOut={handleGoogleSignOut}
+          catalogItems={catalogItems}
+          onSaveCatalogItem={handleSaveCatalogItem}
+          onDeleteCatalogItem={handleDeleteCatalogItem}
+          siteConfig={siteConfig}
+          onSaveSiteConfig={handleSaveSiteConfig}
+        />
+      )}
 
       {/* First-Visit Cookie Consent Banner & Preferences Modal */}
       <CookieConsentSystem

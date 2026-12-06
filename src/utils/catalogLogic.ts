@@ -777,6 +777,10 @@ export function evaluateActiveCookieScripts(prefs: CookiePreferences | null): {
   };
 }
 
+export const GITHUB_REPOSITORY_SLUG = 'alex2323-droid/Servisoft-GSM-';
+export const GITHUB_REPOSITORY_URL = 'https://github.com/alex2323-droid/Servisoft-GSM-';
+export const GITHUB_RELEASES_URL = 'https://github.com/alex2323-droid/Servisoft-GSM-/releases';
+
 export interface BetaReleasePackage {
   id: 'android' | 'windows' | 'mac' | 'iphone';
   platformName: string;
@@ -788,6 +792,7 @@ export interface BetaReleasePackage {
   sizeLabel: string;
   sha256: string;
   downloadEndpoint: string;
+  githubReleaseUrl: string;
   secondaryEndpoint?: string;
   secondaryLabel?: string;
   requirements: string[];
@@ -822,6 +827,8 @@ export const BETA_RELEASE_PACKAGES: BetaReleasePackage[] = [
     sizeLabel: '18.4 MB (Empaquetado Híbrido WebView/TWA)',
     sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
     downloadEndpoint: '/api/releases/download/android',
+    githubReleaseUrl:
+      'https://github.com/alex2323-droid/Servisoft-GSM-/releases/download/v0.1.0-beta.1/Servisoft-GSM-v0.1.0-beta.1-universal.apk',
     requirements: [
       'Compatible con Orión Store (RookieEnough/Orion-Store)',
       'Firma v2/v3 APK Signature Scheme habilitada',
@@ -839,6 +846,8 @@ export const BETA_RELEASE_PACKAGES: BetaReleasePackage[] = [
     sizeLabel: '42.8 MB (Instalador Desktop)',
     sha256: '8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4',
     downloadEndpoint: '/api/releases/download/windows',
+    githubReleaseUrl:
+      'https://github.com/alex2323-droid/Servisoft-GSM-/releases/download/v0.1.0-beta.1/Servisoft-GSM-v0.1.0-beta.1-win64-setup.exe',
     requirements: [
       'Menú superior izquierdo (3 rayitas) optimizado para PC',
       'Soporte para puente USB/ADB y traductor de voz en vivo',
@@ -856,6 +865,8 @@ export const BETA_RELEASE_PACKAGES: BetaReleasePackage[] = [
     sizeLabel: '39.2 MB (Universal DMG)',
     sha256: '4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a',
     downloadEndpoint: '/api/releases/download/mac',
+    githubReleaseUrl:
+      'https://github.com/alex2323-droid/Servisoft-GSM-/releases/download/v0.1.0-beta.1/Servisoft-GSM-v0.1.0-beta.1-macos-universal.dmg',
     requirements: [
       'Binario Universal para chips Apple Silicon e Intel',
       'Acceso completo al catálogo GSM, licencias y panel admin',
@@ -873,6 +884,8 @@ export const BETA_RELEASE_PACKAGES: BetaReleasePackage[] = [
     sizeLabel: '16.9 MB (.ipa) / 4 KB (.mobileconfig)',
     sha256: 'ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d',
     downloadEndpoint: '/api/releases/download/iphone',
+    githubReleaseUrl:
+      'https://github.com/alex2323-droid/Servisoft-GSM-/releases/download/v0.1.0-beta.1/Servisoft-GSM-v0.1.0-beta.1-ios.ipa',
     secondaryEndpoint: '/api/releases/download/mobileconfig',
     secondaryLabel: 'Instalar Perfil WebClip iPhone (.mobileconfig)',
     requirements: [
@@ -891,7 +904,7 @@ export const ORION_STORE_MANIFEST: OrionStoreAppManifest = {
   versionCode: 100,
   category: 'Utility',
   platform: 'Multiplatform',
-  githubRepo: 'servisoft-gsm/servisoft-gsm-release',
+  githubRepo: GITHUB_REPOSITORY_SLUG,
   releaseKeyword: 'Servisoft-GSM-v0.1.0-beta.1',
   minSdkVersion: 26,
   targetSdkVersion: 35,

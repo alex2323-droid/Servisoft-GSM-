@@ -126,10 +126,18 @@ test('validateOrionStoreManifest verifies all Orion Store GitHub requirements an
   assert.equal(check.errors.length, 0);
   assert.equal(ORION_STORE_MANIFEST.screenshots.length, 3);
   assert.equal(ORION_STORE_MANIFEST.version, '0.1.0-beta.1');
+  assert.equal(ORION_STORE_MANIFEST.githubRepo, 'alex2323-droid/Servisoft-GSM-');
 });
 
-test('BETA_RELEASE_PACKAGES includes Android .apk, Windows .exe, Mac .dmg, and iPhone .ipa', () => {
+test('BETA_RELEASE_PACKAGES includes Android .apk, Windows .exe, Mac .dmg, and iPhone .ipa with GitHub release URLs', () => {
   const extensions = BETA_RELEASE_PACKAGES.map((p) => p.extension);
   assert.deepEqual(extensions, ['.apk', '.exe', '.dmg', '.ipa']);
+  for (const pkg of BETA_RELEASE_PACKAGES) {
+    assert.ok(
+      pkg.githubReleaseUrl.startsWith(
+        'https://github.com/alex2323-droid/Servisoft-GSM-/releases/download/v0.1.0-beta.1/'
+      )
+    );
+  }
 });
 

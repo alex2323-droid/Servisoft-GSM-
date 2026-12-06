@@ -208,7 +208,7 @@ interface LegalPagesViewProps {
   siteConfig: SiteConfigRecord;
   onSelectPage: (pageId: string) => void;
   onBackToMain: () => void;
-  onUpdateSiteConfig: (updated: SiteConfigRecord) => void;
+  onUpdateSiteConfig?: (updated: SiteConfigRecord) => void | Promise<void>;
 }
 
 export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
@@ -229,7 +229,8 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
 
   const handleSaveLegalMeta = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateSiteConfig(draftConfig);
+    if (!onUpdateSiteConfig) return;
+    void onUpdateSiteConfig(draftConfig);
     setIsEditingJurisdiction(false);
   };
 
@@ -247,17 +248,21 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
             Volver a la página principal
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setDraftConfig(siteConfig);
-              setIsEditingJurisdiction(!isEditingJurisdiction);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#3535D9] hover:bg-[#2929B8] text-white rounded-lg transition-colors cursor-pointer"
-          >
-            <Edit3 className="w-4 h-4" />
-            {isEditingJurisdiction ? 'Ocultar editor jurisdiccional' : 'Editar datos de empresa y jurisdicción'}
-          </button>
+          {onUpdateSiteConfig && (
+            <button
+              type="button"
+              onClick={() => {
+                setDraftConfig(siteConfig);
+                setIsEditingJurisdiction(!isEditingJurisdiction);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#3535D9] hover:bg-[#2929B8] text-white rounded-lg transition-colors cursor-pointer"
+            >
+              <Edit3 className="w-4 h-4" />
+              {isEditingJurisdiction
+                ? 'Ocultar editor jurisdiccional'
+                : 'Editar datos de empresa y jurisdicción'}
+            </button>
+          )}
         </div>
 
         {/* Notice about editable legal template */}
