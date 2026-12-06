@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ServisoftGSM" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">#080914</item>
+        <item name="android:colorBackground">#080914</item>
+        <item name="android:statusBarColor">#080914</item>
+        <item name="android:navigationBarColor">#080914</item>
+    </style>
+</resources>

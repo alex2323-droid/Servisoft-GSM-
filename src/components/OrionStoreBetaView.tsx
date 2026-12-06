@@ -89,8 +89,9 @@ export const OrionStoreBetaView: React.FC<OrionStoreBetaViewProps> = () => {
 
           <div className="space-y-3 pt-1">
             <a
-              href={activePackage.downloadEndpoint}
-              download={activePackage.fileName}
+              href={activePackage.githubReleaseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 text-base font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy shadow-lg"
             >
               <Download className="w-5 h-5 shrink-0" />

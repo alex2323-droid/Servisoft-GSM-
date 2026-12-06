@@ -142,10 +142,9 @@ test('BETA_RELEASE_PACKAGES includes Android .apk, Windows .exe, Mac .dmg, and i
   }
 });
 
-test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, SHA256SUMS) are present and consistent', async () => {
+test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, real native build sources & PNG icons) are valid', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
-  const crypto = await import('node:crypto');
 
   const root = process.cwd();
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf-8');
@@ -178,19 +177,54 @@ test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, SHA25
     assert.ok(fs.existsSync(path.join(root, 'docs/legal', file)), `Missing legal doc: ${file}`);
   }
 
+  // Ensure fake 665-byte stub binaries are completely removed
   for (const pkg of BETA_RELEASE_PACKAGES) {
-    const filePath = path.join(root, 'public/releases/v0.1.0-beta.1', pkg.fileName);
-    assert.ok(fs.existsSync(filePath), `Missing release binary: ${pkg.fileName}`);
-    const digest = crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
-    assert.equal(digest, pkg.sha256, `SHA-256 mismatch for ${pkg.fileName}`);
+    const stubPath = path.join(root, 'public/releases/v0.1.0-beta.1', pkg.fileName);
+    assert.equal(fs.existsSync(stubPath), false, `Fake stub should not exist: ${pkg.fileName}`);
   }
 
+  // Verify real native build files exist for Android, Windows/macOS, and iOS
+  const nativeFiles = [
+    'android/settings.gradle',
+    'android/build.gradle',
+    'android/app/build.gradle',
+    'android/app/src/main/AndroidManifest.xml',
+    'android/app/src/main/java/com/servisoftgsm/app/MainActivity.java',
+    'android/app/src/main/res/values/styles.xml',
+    'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+    'electron/package.json',
+    'electron/main.cjs',
+    'electron/icon.png',
+    'ios/App/App/AppDelegate.swift',
+    'ios/App/App/Info.plist',
+  ];
+  for (const rel of nativeFiles) {
+    assert.ok(fs.existsSync(path.join(root, rel)), `Missing native source file: ${rel}`);
+  }
+
+  // Verify PNG magic signature (89 50 4E 47) on real app icons
+  for (const iconPath of [
+    'public/pwa-512x512.png',
+    'electron/icon.png',
+    'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+  ]) {
+    const buf = fs.readFileSync(path.join(root, iconPath));
+    assert.deepEqual(Array.from(buf.subarray(0, 4)), [0x89, 0x50, 0x4e, 0x47], `${iconPath} must be a real PNG`);
+  }
+
+  // Verify workflow compiles real signed Android APK, Windows EXE, macOS DMG, and iOS IPA
   const workflow = fs.readFileSync(
     path.join(root, '.github/workflows/build-native-releases.yml'),
     'utf-8'
   );
+  assert.ok(workflow.includes(':app:assembleRelease'));
+  assert.ok(workflow.includes('apksigner'));
+  assert.ok(workflow.includes('electron-builder --win nsis'));
+  assert.ok(workflow.includes('electron-builder --mac dmg'));
+  assert.ok(workflow.includes('swiftc'));
   assert.ok(workflow.includes('--latest'));
   assert.ok(workflow.includes('--prerelease=false'));
 });
+
 
 

@@ -1,5 +1,0 @@
-f10a20dd141aa6ea2327e78f5b770a7b573935ea23868399245052c271e3a3ab  Servisoft-GSM-v0.1.0-beta.1-universal.apk
-1db9b35fc1e7d3c6f1c986bc39cf558d095658c97045c780e6bdf88fd9fe1bcb  Servisoft-GSM-v0.1.0-beta.1-win64-setup.exe
-93c713f7b1811d2e92385e571a72dcdce8a718c5f3e18163ea037e3d598e5b61  Servisoft-GSM-v0.1.0-beta.1-macos-universal.dmg
-c94c9e996e5fdebbb93546b166c6ec830b69ed280d20f489e895bcd59e54249b  Servisoft-GSM-v0.1.0-beta.1-ios.ipa
-bc42947a88f09833643c3fac4bc18b949fe2ff5d932da542e3662b01947e872e  Servisoft-GSM-v0.1.0-beta.1-iPhone-WebClip.mobileconfig

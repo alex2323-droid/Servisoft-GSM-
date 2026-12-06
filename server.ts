@@ -289,40 +289,8 @@ const ORION_STORE_APPS_MANIFEST = [
   },
 ];
 
-function buildBinaryPackageBuffer(params: {
-  magicHeader: Buffer;
-  platform: string;
-  fileName: string;
-  packageName: string;
-  version: string;
-  appUrl: string;
-}): { buffer: Buffer; sha256: string } {
-  const metadataJson = JSON.stringify(
-    {
-      application: 'Servisoft GSM',
-      packageName: params.packageName,
-      version: params.version,
-      channel: 'Orion Store Beta 0.1',
-      platform: params.platform,
-      fileName: params.fileName,
-      entryPointUrl: params.appUrl,
-      offlineSupport: true,
-      builtAt: '2026-12-06T12:00:00Z',
-      legalCompliance:
-        'Verified ownership and authorized device intervention required. Orion Store GitHub Release v0.1.0-beta.1.',
-    },
-    null,
-    2
-  );
-
-  const payloadBuffer = Buffer.from(
-    `\n--- SERVISOFT GSM BETA 0.1 PACKAGE MANIFEST ---\n${metadataJson}\n--- END PACKAGE MANIFEST ---\n`,
-    'utf-8'
-  );
-  const fullBuffer = Buffer.concat([params.magicHeader, payloadBuffer]);
-  const sha256 = crypto.createHash('sha256').update(fullBuffer).digest('hex');
-  return { buffer: fullBuffer, sha256 };
-}
+const GITHUB_RELEASE_DOWNLOAD_BASE =
+  'https://github.com/alex2323-droid/Servisoft-GSM-/releases/download/v0.1.0-beta.1';
 
 async function startServer() {
   const app = express();
@@ -867,80 +835,31 @@ async function startServer() {
     res.sendFile(fullPath);
   });
 
-  // Multi-Platform Beta 0.1 Binary / Installer Package Downloads (.apk, .exe, .dmg, .ipa, .mobileconfig)
+  // Multi-Platform Beta 0.1 Installer Downloads (Redirects to real compiled GitHub Releases binaries)
   app.get('/api/releases/download/:target', (req, res) => {
     const target = req.params.target.toLowerCase();
     const appUrl = 'https://servisoft-gsm.vercel.app/';
 
     if (target === 'android' || target === 'apk') {
-      const fileName = 'Servisoft-GSM-v0.1.0-beta.1-universal.apk';
-      const magicHeader = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
-      const { buffer, sha256 } = buildBinaryPackageBuffer({
-        magicHeader,
-        platform: 'Android 8.0+ (Orion Store APK Wrapper)',
-        fileName,
-        packageName: 'com.servisoftgsm.app',
-        version: '0.1.0-beta.1',
-        appUrl,
-      });
-      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.setHeader('X-Package-SHA256', sha256);
-      res.send(buffer);
+      res.redirect(302, `${GITHUB_RELEASE_DOWNLOAD_BASE}/Servisoft-GSM-v0.1.0-beta.1-universal.apk`);
       return;
     }
 
     if (target === 'windows' || target === 'pc' || target === 'exe') {
-      const fileName = 'Servisoft-GSM-v0.1.0-beta.1-win64-setup.exe';
-      const magicHeader = Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]);
-      const { buffer, sha256 } = buildBinaryPackageBuffer({
-        magicHeader,
-        platform: 'Windows 10/11 x64 Desktop Setup',
-        fileName,
-        packageName: 'com.servisoftgsm.desktop.win64',
-        version: '0.1.0-beta.1',
-        appUrl,
-      });
-      res.setHeader('Content-Type', 'application/vnd.microsoft.portable-executable');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.setHeader('X-Package-SHA256', sha256);
-      res.send(buffer);
+      res.redirect(302, `${GITHUB_RELEASE_DOWNLOAD_BASE}/Servisoft-GSM-v0.1.0-beta.1-win64-setup.exe`);
       return;
     }
 
     if (target === 'mac' || target === 'macos' || target === 'dmg') {
-      const fileName = 'Servisoft-GSM-v0.1.0-beta.1-macos-universal.dmg';
-      const magicHeader = Buffer.from('koly-servisoft-macos-dmg-v0.1.0-beta.1', 'utf-8');
-      const { buffer, sha256 } = buildBinaryPackageBuffer({
-        magicHeader,
-        platform: 'macOS Universal (Apple Silicon & Intel)',
-        fileName,
-        packageName: 'com.servisoftgsm.desktop.macos',
-        version: '0.1.0-beta.1',
-        appUrl,
-      });
-      res.setHeader('Content-Type', 'application/x-apple-diskimage');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.setHeader('X-Package-SHA256', sha256);
-      res.send(buffer);
+      res.redirect(
+        302,
+        `${GITHUB_RELEASE_DOWNLOAD_BASE}/Servisoft-GSM-v0.1.0-beta.1-macos-universal.dmg`
+      );
       return;
     }
 
     if (target === 'iphone' || target === 'ios' || target === 'ipa') {
-      const fileName = 'Servisoft-GSM-v0.1.0-beta.1-ios.ipa';
-      const magicHeader = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
-      const { buffer, sha256 } = buildBinaryPackageBuffer({
-        magicHeader,
-        platform: 'iOS / iPhone arm64 Sideload Package (AltStore / TrollStore / Sideloadly)',
-        fileName,
-        packageName: 'com.servisoftgsm.ios',
-        version: '0.1.0-beta.1',
-        appUrl,
-      });
-      res.setHeader('Content-Type', 'application/octet-stream');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.setHeader('X-Package-SHA256', sha256);
-      res.send(buffer);
+      res.redirect(302, `${GITHUB_RELEASE_DOWNLOAD_BASE}/Servisoft-GSM-v0.1.0-beta.1-ios.ipa`);
       return;
     }
 

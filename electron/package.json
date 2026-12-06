@@ -1,0 +1,53 @@
+{
+  "name": "servisoft-gsm-desktop",
+  "version": "0.1.0-beta.1",
+  "description": "Servisoft GSM Desktop App",
+  "main": "main.cjs",
+  "private": true,
+  "author": "Servisoft GSM",
+  "build": {
+    "appId": "com.servisoftgsm.app",
+    "productName": "Servisoft GSM",
+    "copyright": "Copyright © 2026 Servisoft GSM",
+    "directories": {
+      "output": "dist-release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "icon.png",
+      "artifactName": "Servisoft-GSM-v0.1.0-beta.1-win64-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["universal"]
+        }
+      ],
+      "icon": "icon.png",
+      "category": "public.app-category.utilities",
+      "artifactName": "Servisoft-GSM-v0.1.0-beta.1-macos-universal.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  }
+}

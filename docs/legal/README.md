@@ -22,4 +22,3 @@ Este directorio contiene los **10 documentos legales oficiales** de **SERVISOFT 
 - **Sitio Web Oficial:** https://servisoft-gsm.vercel.app/
 - **Repositorio GitHub:** https://github.com/alex2323-droid/Servisoft-GSM-
 - **Manifiesto Orión Store:** [`public/orion-store/apps.json`](../../public/orion-store/apps.json)
-- **Sumas de verificación:** [`public/releases/v0.1.0-beta.1/SHA256SUMS.txt`](../../public/releases/v0.1.0-beta.1/SHA256SUMS.txt)
