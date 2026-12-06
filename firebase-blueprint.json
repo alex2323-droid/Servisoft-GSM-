@@ -1,0 +1,244 @@
+{
+  "entities": {
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "Represents an editable tool, service, software license, or technical tutorial in the Servisoft GSM catalog.",
+      "type": "object",
+      "properties": {
+        "itemType": {
+          "type": "string",
+          "enum": ["tool", "service", "license", "tutorial"],
+          "description": "Category type of the catalog item."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Name of the tool, service, license, or tutorial."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Subcategory label within its section."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 600,
+          "description": "Detailed summary of the item."
+        },
+        "priceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Editable demonstration price or consultation label."
+        },
+        "durationLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Duration or activation validity period."
+        },
+        "availability": {
+          "type": "string",
+          "enum": ["available", "consultation", "maintenance"],
+          "description": "Current availability status."
+        },
+        "isDemo": {
+          "type": "boolean",
+          "description": "Marks whether the entry is demonstration content."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Controls public visibility in list queries."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who created the item."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "itemType",
+        "title",
+        "category",
+        "description",
+        "priceLabel",
+        "durationLabel",
+        "availability",
+        "isDemo",
+        "isPublic",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServiceRequest": {
+      "title": "ServiceRequest",
+      "description": "Customer or technician inquiry submitted through the contact or service request form.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the authenticated user submitting the request."
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Full name of the requester."
+        },
+        "senderEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Contact email address (PII isolated to owner and admin)."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "description": "Subject or requested tool/service/license."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1200,
+          "description": "Detailed technical inquiry and device ownership confirmation."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "reviewed", "completed"],
+          "description": "Request workflow state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "senderName",
+        "senderEmail",
+        "subject",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Editable demonstration contact details and legal jurisdiction settings for Servisoft GSM.",
+      "type": "object",
+      "properties": {
+        "whatsappNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Editable WhatsApp contact number."
+        },
+        "contactEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Editable support email address."
+        },
+        "businessHours": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Editable business operating hours."
+        },
+        "legalEntityName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Legal entity name for legal pages."
+        },
+        "legalJurisdiction": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Editable country/jurisdiction for legal documents."
+        },
+        "legalTaxId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Editable tax/registration identifier placeholder."
+        },
+        "legalAddress": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200,
+          "description": "Editable registered address placeholder."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether this configuration document is publicly readable."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID who updated the config."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "whatsappNumber",
+        "contactEmail",
+        "businessHours",
+        "legalEntityName",
+        "legalJurisdiction",
+        "legalTaxId",
+        "legalAddress",
+        "isPublic",
+        "authorId",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/catalog_items/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "Stores editable tools, services, licenses, and tutorials."
+    },
+    "/service_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ServiceRequest" },
+      "description": "Stores authenticated user inquiries and license/service requests."
+    },
+    "/site_configs/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Stores editable demonstration contact and legal jurisdiction configuration."
+    }
+  }
+}

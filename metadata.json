@@ -1,0 +1,6 @@
+{
+  "name": "Servisoft GSM",
+  "description": "Centro de herramientas, soluciones de software, licencias y servicios profesionales para técnicos del sector GSM.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

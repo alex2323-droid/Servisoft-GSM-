@@ -1,0 +1,203 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 & Phase 4.1: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'alexparababi23@gmail.com'
+      );
+    }
+
+    // Validation Blueprint: CatalogItem
+    function isValidCatalogItem(data) {
+      return data.keys().hasAll([
+          'itemType', 'title', 'category', 'description',
+          'priceLabel', 'durationLabel', 'availability',
+          'isDemo', 'isPublic', 'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'itemType', 'title', 'category', 'description',
+          'priceLabel', 'durationLabel', 'availability',
+          'isDemo', 'isPublic', 'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.itemType is string && (data.itemType == 'tool' || data.itemType == 'service' || data.itemType == 'license' || data.itemType == 'tutorial') &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 80 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 600 &&
+        data.priceLabel is string && data.priceLabel.size() >= 1 && data.priceLabel.size() <= 60 &&
+        data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 60 &&
+        data.availability is string && (data.availability == 'available' || data.availability == 'consultation' || data.availability == 'maintenance') &&
+        data.isDemo is bool &&
+        data.isPublic is bool &&
+        isValidId(data.authorId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ServiceRequest
+    function isValidServiceRequest(data) {
+      return data.keys().hasAll([
+          'ownerId', 'senderName', 'senderEmail', 'subject',
+          'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'senderName', 'senderEmail', 'subject',
+          'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 100 &&
+        data.senderEmail is string && data.senderEmail.size() >= 5 && data.senderEmail.size() <= 120 &&
+        data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 140 &&
+        data.message is string && data.message.size() >= 10 && data.message.size() <= 1200 &&
+        data.status is string && (data.status == 'pending' || data.status == 'reviewed' || data.status == 'completed') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SiteConfig
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'whatsappNumber', 'contactEmail', 'businessHours',
+          'legalEntityName', 'legalJurisdiction', 'legalTaxId',
+          'legalAddress', 'isPublic', 'authorId', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'whatsappNumber', 'contactEmail', 'businessHours',
+          'legalEntityName', 'legalJurisdiction', 'legalTaxId',
+          'legalAddress', 'isPublic', 'authorId', 'updatedAt'
+        ]) &&
+        data.whatsappNumber is string && data.whatsappNumber.size() >= 5 && data.whatsappNumber.size() <= 40 &&
+        data.contactEmail is string && data.contactEmail.size() >= 5 && data.contactEmail.size() <= 120 &&
+        data.businessHours is string && data.businessHours.size() >= 3 && data.businessHours.size() <= 120 &&
+        data.legalEntityName is string && data.legalEntityName.size() >= 2 && data.legalEntityName.size() <= 120 &&
+        data.legalJurisdiction is string && data.legalJurisdiction.size() >= 2 && data.legalJurisdiction.size() <= 120 &&
+        data.legalTaxId is string && data.legalTaxId.size() >= 2 && data.legalTaxId.size() <= 60 &&
+        data.legalAddress is string && data.legalAddress.size() >= 2 && data.legalAddress.size() <= 200 &&
+        data.isPublic is bool &&
+        isValidId(data.authorId) &&
+        data.updatedAt is timestamp;
+    }
+
+    // Collection: /admins/{adminId}
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    // Collection: /catalog_items/{itemId}
+    match /catalog_items/{itemId} {
+      allow get: if isValidId(itemId) && (existing().isPublic == true || isAdmin());
+      allow list: if existing().isPublic == true;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(itemId) &&
+        isValidCatalogItem(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(itemId) &&
+        isValidCatalogItem(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'itemType', 'title', 'category', 'description',
+            'priceLabel', 'durationLabel', 'availability',
+            'isDemo', 'isPublic', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(itemId) && isAdmin();
+    }
+
+    // Collection: /service_requests/{requestId}
+    match /service_requests/{requestId} {
+      allow get: if isVerifiedUser() && isValidId(requestId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidServiceRequest(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidServiceRequest(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().status != 'completed' || isAdmin()) &&
+        (
+          // Action 1: Owner updates message before completion
+          (existing().ownerId == request.auth.uid &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['message', 'updatedAt'])) ||
+          // Action 2: Admin updates workflow status
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(requestId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Collection: /site_configs/{configId}
+    match /site_configs/{configId} {
+      allow get: if isValidId(configId) && (existing().isPublic == true || isAdmin());
+      allow list: if existing().isPublic == true;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(configId) &&
+        isValidSiteConfig(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(configId) &&
+        isValidSiteConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'whatsappNumber', 'contactEmail', 'businessHours',
+            'legalEntityName', 'legalJurisdiction', 'legalTaxId',
+            'legalAddress', 'isPublic', 'authorId', 'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+    }
+  }
+}
