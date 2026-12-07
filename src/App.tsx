@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import {
   getRedirectResult,
+  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
   signInWithRedirect,
@@ -59,9 +60,10 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
+  CANONICAL_WEB_ORIGIN,
   db,
-  googleProvider,
   handleFirestoreError,
+  isTemporaryVercelPreviewHost,
   OperationType,
 } from './firebase';
 import {
@@ -378,6 +380,7 @@ export function ServisoftApp() {
 
   const cloudCatalogLoadedRef = useRef(false);
   const cloudConfigLoadedRef = useRef(false);
+  const googleSignInLastTapRef = useRef(0);
 
   // Active Section ("Apartado"), Navigation Drawer ("3 rayitas"), and Header Scroll Separation
   const [activeSection, setActiveSection] = useState<AppSectionId>('inicio');
@@ -543,12 +546,25 @@ export function ServisoftApp() {
     };
   }, []);
 
-  // Track Firebase Auth State & redirect results (for WebView/mobile fallback)
+  // Track Firebase Auth State & redirect results (for mobile/WebView fallback)
   useEffect(() => {
-    getRedirectResult(auth).catch(() => {});
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          setUser(result.user);
+          setIsAuthModalOpen(false);
+        }
+      })
+      .catch(() => {
+        // Ignore stale redirect errors on browsers with partitioned storage
+      });
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
+      if (currentUser) {
+        googleSignInLastTapRef.current = 0;
+        setIsAuthModalOpen(false);
+      }
     });
     return () => unsub();
   }, []);
@@ -740,27 +756,60 @@ export function ServisoftApp() {
   };
 
   const handleGoogleSignIn = async () => {
-    googleProvider.setCustomParameters({ prompt: 'select_account' });
+    if (typeof window !== 'undefined' && isTemporaryVercelPreviewHost(window.location.hostname)) {
+      window.location.replace(
+        `${CANONICAL_WEB_ORIGIN}${window.location.pathname}${window.location.search}${window.location.hash}`
+      );
+      return;
+    }
+
+    const now = Date.now();
+    if (now - googleSignInLastTapRef.current < 1500) {
+      return;
+    }
+    googleSignInLastTapRef.current = now;
+
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithPopup(auth, provider);
     } catch (err: unknown) {
       const code =
         err && typeof err === 'object' && 'code' in err
           ? String((err as { code?: string }).code || '')
           : '';
+      if (code === 'auth/unauthorized-domain') {
+        throw new Error(
+          `Este enlace temporal no está autorizado para Google. Abre ${CANONICAL_WEB_ORIGIN} para iniciar sesión.`
+        );
+      }
       if (
         code === 'auth/popup-blocked' ||
         code === 'auth/operation-not-supported-in-this-environment'
       ) {
-        await signInWithRedirect(auth, googleProvider);
-        return;
+        const isEmbeddedIframe = typeof window !== 'undefined' && window.self !== window.top;
+        if (!isEmbeddedIframe) {
+          await signInWithRedirect(auth, provider);
+          return;
+        }
+        throw new Error(
+          'Tu navegador bloqueó la ventana de Google. Permite ventanas emergentes o entra con usuario y contraseña.'
+        );
       }
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        throw new Error('Ventana de acceso cerrada antes de completar la autenticación.');
+        throw new Error(
+          'La ventana de Google se cerró antes de completar el acceso. Inténtalo de nuevo o entra con tu usuario y contraseña.'
+        );
+      }
+      if (code === 'auth/network-request-failed') {
+        throw new Error('Error de conexión. Revisa tu acceso a Internet e inténtalo de nuevo.');
       }
       throw new Error(
-        'No se pudo completar el inicio de sesión con Google. Revisa tu conexión e inténtalo de nuevo.'
+        'No se pudo completar el inicio de sesión con Google. Inténtalo de nuevo o entra con tu usuario y contraseña.'
       );
+    } finally {
+      googleSignInLastTapRef.current = 0;
     }
   };
 

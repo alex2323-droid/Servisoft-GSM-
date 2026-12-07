@@ -1441,6 +1441,10 @@ function createApiApp(rootDir = process.cwd()) {
     });
   };
   app2.disable("x-powered-by");
+  app2.use((_req, res, next) => {
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    next();
+  });
   app2.use(express.json({ limit: "512kb" }));
   app2.use((err, _req, res, next) => {
     if (err && typeof err === "object" && "status" in err && err.status === 400) {

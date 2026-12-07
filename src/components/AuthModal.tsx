@@ -153,12 +153,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [googleConnecting, setGoogleConnecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setMode(initialMode);
     setErrorMsg(null);
+    setGoogleConnecting(false);
   }, [isOpen, initialMode]);
 
   if (!isOpen) return null;
@@ -407,21 +409,40 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               type="button"
               onClick={async () => {
                 setErrorMsg(null);
-                setSubmitting(true);
+                setGoogleConnecting(true);
                 try {
                   await onSignInWithGoogle();
                   onClose();
-                } catch {
-                  setErrorMsg('No se pudo completar el inicio de sesión con Google.');
+                } catch (err) {
+                  setErrorMsg(
+                    err instanceof Error && err.message
+                      ? err.message
+                      : 'No se pudo completar el inicio de sesión con Google.'
+                  );
                 } finally {
-                  setSubmitting(false);
+                  setGoogleConnecting(false);
                 }
               }}
-              disabled={submitting}
+              disabled={googleConnecting}
               className="w-full py-2.5 px-4 text-sm font-medium text-white bg-[#080914] hover:bg-white/10 border border-white/15 disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
             >
-              Continuar con Google (sincronizar Mis Pedidos)
+              {googleConnecting
+                ? 'Esperando ventana de Google...'
+                : 'Continuar con Google (sincronizar Mis Pedidos)'}
             </button>
+            {googleConnecting && (
+              <p className="text-xs text-[#E5E7EB]/70 text-center">
+                Si la ventana no cargó, vuelve aquí o{' '}
+                <button
+                  type="button"
+                  onClick={() => setGoogleConnecting(false)}
+                  className="underline text-[#9BA7FF] hover:text-white cursor-pointer"
+                >
+                  cancela e intenta con usuario y contraseña
+                </button>
+                .
+              </p>
+            )}
           </div>
         )}
       </div>

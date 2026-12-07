@@ -1,11 +1,26 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+} from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+
+export const CANONICAL_WEB_ORIGIN = 'https://servisoft-gsm.vercel.app';
+
+export function isTemporaryVercelPreviewHost(hostname: string): boolean {
+  const lower = (hostname || '').trim().toLowerCase();
+  return /^servisoft-gsm-[a-z0-9-]+\.vercel\.app$/.test(lower);
+}
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Keep default persistence if browser storage is restricted
+});
 export const googleProvider = new GoogleAuthProvider();
 
 export enum OperationType {

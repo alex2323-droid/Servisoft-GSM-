@@ -1,4 +1,4 @@
-const CACHE_NAME = 'servisoft-gsm-v1.0.0';
+const CACHE_NAME = 'servisoft-gsm-v1.0.1';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -33,14 +33,28 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
-  if (reqUrl.pathname.startsWith('/api/') || reqUrl.pathname.startsWith('/ws/')) {
+
+  // Never intercept cross-origin requests (Google/Firebase Auth, Firestore, fonts, CDN)
+  if (reqUrl.origin !== self.location.origin) {
     return;
   }
+
+  // Never intercept backend routes, WebSockets, or Firebase Auth handlers
+  if (
+    reqUrl.pathname.startsWith('/api/') ||
+    reqUrl.pathname.startsWith('/ws/') ||
+    reqUrl.pathname.startsWith('/__/')
+  ) {
+    return;
+  }
+
   event.respondWith(
     fetch(event.request)
       .then((networkRes) => {
-        const clone = networkRes.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+        if (networkRes && networkRes.ok && networkRes.type === 'basic') {
+          const clone = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+        }
         return networkRes;
       })
       .catch(() => caches.match(event.request).then((cached) => cached || caches.match('/')))

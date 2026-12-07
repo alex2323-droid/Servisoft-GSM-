@@ -257,7 +257,18 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
             </p>
             <button
               type="button"
-              onClick={() => void onSignInWithGoogle()}
+              onClick={async () => {
+                setServerError(null);
+                try {
+                  await onSignInWithGoogle();
+                } catch (err) {
+                  setServerError(
+                    err instanceof Error && err.message
+                      ? err.message
+                      : 'No se pudo completar el acceso con Google.'
+                  );
+                }
+              }}
               className="px-3.5 py-2 text-xs font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Conectar Google

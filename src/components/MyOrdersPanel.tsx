@@ -284,10 +284,13 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
     setSigningInGoogle(true);
     try {
       await onSignInWithGoogle();
-    } catch {
+    } catch (err) {
       setFeedback({
         type: 'err',
-        text: 'No se pudo completar el acceso con Google. Inténtalo nuevamente.',
+        text:
+          err instanceof Error && err.message
+            ? err.message
+            : 'No se pudo completar el acceso con Google. Inténtalo nuevamente.',
       });
     } finally {
       setSigningInGoogle(false);
