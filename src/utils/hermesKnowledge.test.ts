@@ -31,7 +31,8 @@ test('buildHermesSystemInstruction dynamically reflects newly added services, cu
       activeSection: 'mis-pedidos',
       isSignedIn: true,
       accountName: 'CarlosGSM',
-    }
+    },
+    'Reballing Microsoldadura Baseband'
   );
 
   assert.ok(prompt.includes('Hermes GSM'));
@@ -45,6 +46,7 @@ test('buildHermesSystemInstruction dynamically reflects newly added services, cu
   assert.ok(prompt.includes('Mis Pedidos'));
   assert.ok(prompt.includes('CarlosGSM'));
   assert.ok(prompt.includes('TODO tipo de preguntas'));
+  assert.ok(prompt.length < 12000, 'System prompt should stay compact for fast responses');
   assert.equal(prompt.includes('[Denominación Social Editable]'), false);
   assert.equal(prompt.includes('(Horario Demo Editable)'), false);
 });

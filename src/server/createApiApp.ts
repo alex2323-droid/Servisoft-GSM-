@@ -209,12 +209,20 @@ function extractBearerToken(req: Request): string | null {
 }
 
 function resolveAiServerKey(): string {
-  return (
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
-    process.env.GOOGLE_GENAI_API_KEY ||
-    ''
-  ).trim();
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GOOGLE_GENAI_API_KEY,
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    process.env.API_KEY,
+  ];
+  for (const raw of candidates) {
+    const val = (raw || '').trim();
+    if (val && val !== 'MY_GEMINI_API_KEY' && !val.startsWith('MY_')) {
+      return val;
+    }
+  }
+  return '';
 }
 
 function getAiClient(apiKey: string): GoogleGenAI {
@@ -856,13 +864,18 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
           : undefined,
     };
 
+    const wantsStream =
+      req.body?.stream === true ||
+      String(req.headers.accept || '').includes('text/event-stream');
+
     try {
       const systemInstruction = buildHermesSystemInstruction(
         store.catalogItems,
         store.siteConfig,
-        userContext
+        userContext,
+        rawMessage
       );
-      const history = sanitizeChatHistory(req.body?.history, 16);
+      const history = sanitizeChatHistory(req.body?.history, 12);
 
       const contents = [
         ...history.map((turn) => ({
@@ -876,11 +889,125 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
       ];
 
       const ai = getAiClient(aiKey);
-      const attempts: Array<{ model: string; useThinking: boolean; backoffMs: number }> = [
-        { model: 'gemini-4-hydrogen', useThinking: true, backoffMs: 0 },
-        { model: 'gemini-4-hydrogen', useThinking: false, backoffMs: 350 },
-        { model: 'gemini-3.1-flash-lite', useThinking: false, backoffMs: 700 },
+      const withTimeout = <T>(promise: Promise<T>, timeoutMs: number): Promise<T> =>
+        new Promise<T>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('UPSTREAM_TIMEOUT')), timeoutMs);
+          promise.then(
+            (val) => {
+              clearTimeout(timer);
+              resolve(val);
+            },
+            (err) => {
+              clearTimeout(timer);
+              reject(err);
+            }
+          );
+        });
+
+      const attempts: Array<{
+        model: string;
+        thinkingLevel: ThinkingLevel;
+        backoffMs: number;
+        timeoutMs: number;
+      }> = [
+        {
+          model: 'gemini-4-hydrogen',
+          thinkingLevel: ThinkingLevel.LOW,
+          backoffMs: 0,
+          timeoutMs: 8000,
+        },
+        {
+          model: 'gemini-4-hydrogen',
+          thinkingLevel: ThinkingLevel.LOW,
+          backoffMs: 250,
+          timeoutMs: 8000,
+        },
+        {
+          model: 'gemini-3.1-flash-lite',
+          thinkingLevel: ThinkingLevel.MINIMAL,
+          backoffMs: 250,
+          timeoutMs: 8000,
+        },
       ];
+
+      if (wantsStream) {
+        let lastErr: unknown = null;
+        let streamedAnyChunk = false;
+
+        for (const attempt of attempts) {
+          if (attempt.backoffMs > 0) {
+            await delayMs(attempt.backoffMs);
+          }
+          try {
+            const streamResp = await withTimeout(
+              ai.models.generateContentStream({
+                model: attempt.model,
+                contents,
+                config: {
+                  systemInstruction,
+                  thinkingConfig: { thinkingLevel: attempt.thinkingLevel },
+                },
+              }),
+              attempt.timeoutMs
+            );
+
+            let fullReply = '';
+            for await (const chunk of streamResp) {
+              const delta = chunk.text || '';
+              if (!delta) continue;
+              if (!streamedAnyChunk) {
+                streamedAnyChunk = true;
+                res.status(200);
+                res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+                res.setHeader('Cache-Control', 'no-cache, no-transform');
+                res.setHeader('Connection', 'keep-alive');
+                res.setHeader('X-Accel-Buffering', 'no');
+              }
+              fullReply += delta;
+              res.write(`data: ${JSON.stringify({ delta })}\n\n`);
+            }
+
+            if (streamedAnyChunk) {
+              res.write(
+                `data: ${JSON.stringify({
+                  done: true,
+                  reply: fullReply.trim(),
+                  knowledgeUpdatedAt: store.updatedAt,
+                  servicesCount: store.catalogItems.filter((i) => i.itemType === 'service').length,
+                  totalCatalogItems: store.catalogItems.length,
+                })}\n\n`
+              );
+              res.end();
+              return;
+            }
+          } catch (err) {
+            lastErr = err;
+            console.error(
+              `Hermes GSM stream attempt failed (${attempt.model}):`,
+              err instanceof Error ? err.message : err
+            );
+            if (streamedAnyChunk) {
+              res.write(
+                `data: ${JSON.stringify({
+                  error:
+                    'Se interrumpió la respuesta en curso. Por favor, reintenta tu consulta.',
+                })}\n\n`
+              );
+              res.end();
+              return;
+            }
+          }
+        }
+
+        const errMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
+        const isQuota = /429|RESOURCE_EXHAUSTED|quota/i.test(errMsg);
+        res.status(isQuota ? 429 : 503).json({
+          error: isQuota
+            ? 'Hermes GSM está recibiendo muchas consultas en este momento. Espera unos segundos y vuelve a intentarlo.'
+            : 'El servicio de chat está saturado temporalmente. Intenta de nuevo en unos segundos o escríbenos en Contacto.',
+        });
+        return;
+      }
 
       let lastErr: unknown = null;
       let reply = '';
@@ -890,16 +1017,17 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
           await delayMs(attempt.backoffMs);
         }
         try {
-          const response = await ai.models.generateContent({
-            model: attempt.model,
-            contents,
-            config: attempt.useThinking
-              ? {
-                  systemInstruction,
-                  thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-                }
-              : { systemInstruction },
-          });
+          const response = await withTimeout(
+            ai.models.generateContent({
+              model: attempt.model,
+              contents,
+              config: {
+                systemInstruction,
+                thinkingConfig: { thinkingLevel: attempt.thinkingLevel },
+              },
+            }),
+            attempt.timeoutMs
+          );
           const candidateText = (response.text || '').trim();
           if (candidateText) {
             reply = candidateText;
@@ -920,7 +1048,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
         res.status(isQuota ? 429 : 503).json({
           error: isQuota
             ? 'Hermes GSM está recibiendo muchas consultas en este momento. Espera unos segundos y vuelve a intentarlo.'
-            : 'No pudimos conectar con Hermes GSM en este instante. Por favor, reintenta en unos segundos o escríbenos en el apartado de Contacto.',
+            : 'El servicio de chat está saturado temporalmente. Intenta de nuevo en unos segundos o escríbenos en Contacto.',
         });
         return;
       }
@@ -933,10 +1061,14 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
       });
     } catch (err) {
       console.error('Hermes GSM chat unexpected error:', err instanceof Error ? err.message : err);
-      res.status(503).json({
-        error:
-          'No pudimos procesar tu mensaje en este momento. Por favor, reintenta en unos segundos o contáctanos desde el apartado de Contacto.',
-      });
+      if (!res.headersSent) {
+        res.status(503).json({
+          error:
+            'No pudimos procesar tu mensaje en este momento. Por favor, reintenta en unos segundos o contáctanos desde el apartado de Contacto.',
+        });
+      } else {
+        res.end();
+      }
     }
   });
 

@@ -145,7 +145,7 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
     setErrorMsg(null);
     setLastFailedPrompt(null);
 
-    const priorHistory = isRetry ? messages.slice(0, -1).slice(-14) : messages.slice(-14);
+    const priorHistory = isRetry ? messages.slice(0, -1).slice(-12) : messages.slice(-12);
     if (!isRetry) {
       const userMessage: HermesChatMessage = { role: 'user', text: trimmed };
       setMessages((prev) => [...prev, userMessage]);
@@ -153,13 +153,19 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
     }
     setIsLoading(true);
 
+    let appendedStreamingMsg = false;
+
     try {
       const res = await fetch('/api/hermes/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream, application/json',
+        },
         body: JSON.stringify({
           message: trimmed,
           history: priorHistory,
+          stream: true,
           userContext: {
             activeSection,
             isSignedIn,
@@ -168,6 +174,85 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
         }),
       });
       const contentType = res.headers.get('content-type') || '';
+
+      if (res.ok && contentType.includes('text/event-stream') && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let sseBuffer = '';
+        let accumulated = '';
+        let streamError: string | null = null;
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          sseBuffer += decoder.decode(value, { stream: true });
+
+          const lines = sseBuffer.split('\n');
+          sseBuffer = lines.pop() ?? '';
+
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) continue;
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr) continue;
+            try {
+              const payload = JSON.parse(jsonStr) as {
+                delta?: string;
+                reply?: string;
+                done?: boolean;
+                error?: string;
+              };
+              if (typeof payload.error === 'string' && payload.error.trim()) {
+                streamError = payload.error.trim();
+              }
+              if (typeof payload.delta === 'string' && payload.delta.length > 0) {
+                accumulated += payload.delta;
+                const currentText = accumulated;
+                if (!appendedStreamingMsg) {
+                  appendedStreamingMsg = true;
+                  setIsLoading(false);
+                  setMessages((prev) => [...prev, { role: 'model', text: currentText }]);
+                } else {
+                  setMessages((prev) => {
+                    const copy = [...prev];
+                    if (copy.length > 0 && copy[copy.length - 1].role === 'model') {
+                      copy[copy.length - 1] = { role: 'model', text: currentText };
+                    }
+                    return copy;
+                  });
+                }
+              } else if (payload.done && typeof payload.reply === 'string' && payload.reply.trim()) {
+                const finalText = payload.reply.trim();
+                if (!appendedStreamingMsg) {
+                  appendedStreamingMsg = true;
+                  setIsLoading(false);
+                  setMessages((prev) => [...prev, { role: 'model', text: finalText }]);
+                } else {
+                  setMessages((prev) => {
+                    const copy = [...prev];
+                    if (copy.length > 0 && copy[copy.length - 1].role === 'model') {
+                      copy[copy.length - 1] = { role: 'model', text: finalText };
+                    }
+                    return copy;
+                  });
+                }
+              }
+            } catch {
+              // ignore malformed SSE fragment
+            }
+          }
+        }
+
+        if (streamError) {
+          setErrorMsg(streamError);
+          setLastFailedPrompt(trimmed);
+          return;
+        }
+        if (appendedStreamingMsg) {
+          return;
+        }
+      }
+
       const data = contentType.includes('application/json')
         ? await res.json().catch(() => ({}))
         : {};
@@ -187,10 +272,12 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
       setErrorMsg(safeErr);
       setLastFailedPrompt(trimmed);
     } catch {
-      setErrorMsg(
-        'No se pudo establecer conexión con Hermes GSM. Verifica tu conexión a internet e intenta nuevamente.'
-      );
-      setLastFailedPrompt(trimmed);
+      if (!appendedStreamingMsg) {
+        setErrorMsg(
+          'No se pudo establecer conexión con Hermes GSM. Verifica tu conexión a internet e intenta nuevamente.'
+        );
+        setLastFailedPrompt(trimmed);
+      }
     } finally {
       setIsLoading(false);
     }

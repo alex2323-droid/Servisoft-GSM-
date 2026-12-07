@@ -988,14 +988,32 @@ var ORION_STORE_SUBMISSION_APPS = [
 // src/utils/hermesKnowledge.ts
 var AVAILABILITY_LABELS = {
   available: "Disponible",
-  consultation: "Bajo consulta t\xE9cnica",
-  maintenance: "En actualizaci\xF3n / mantenimiento"
+  consultation: "Bajo consulta",
+  maintenance: "Mantenimiento"
 };
 function cleanDisplayMeta(value, fallback) {
   const cleaned = value.replace(/\[[^\]]*editable[^\]]*\]/gi, "").replace(/\([^)]*demo[^)]*\)/gi, "").replace(/\([^)]*editable[^)]*\)/gi, "").replace(/\s+/g, " ").trim();
   return cleaned || fallback;
 }
-function buildHermesSystemInstruction(catalogItems, siteConfig, userContext) {
+function normalizeQuery(value) {
+  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+function findRelevantCatalogItems(catalogItems, query, limit = 5) {
+  if (!query || !query.trim()) return [];
+  const tokens = normalizeQuery(query).split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
+  if (tokens.length === 0) return [];
+  return catalogItems.map((item) => {
+    const hayTitle = normalizeQuery(`${item.title} ${item.category}`);
+    const hayBody = normalizeQuery(`${item.description} ${(item.features || []).join(" ")}`);
+    let score = 0;
+    for (const tok of tokens) {
+      if (hayTitle.includes(tok)) score += 4;
+      else if (hayBody.includes(tok)) score += 1;
+    }
+    return { item, score };
+  }).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map((entry) => entry.item);
+}
+function buildHermesSystemInstruction(catalogItems, siteConfig, userContext, userQuery) {
   const services = catalogItems.filter((i) => i.itemType === "service");
   const tools = catalogItems.filter((i) => i.itemType === "tool");
   const licenses = catalogItems.filter((i) => i.itemType === "license");
@@ -1005,74 +1023,48 @@ function buildHermesSystemInstruction(catalogItems, siteConfig, userContext) {
     siteConfig.businessHours,
     "Lunes a S\xE1bado \xB7 09:00 a 19:00"
   );
-  const jurisdiction = cleanDisplayMeta(siteConfig.legalJurisdiction, "Atenci\xF3n internacional en l\xEDnea");
-  const whatsappClean = siteConfig.whatsappNumber && !/^0+$/.test(siteConfig.whatsappNumber.replace(/\D/g, "")) ? `+${siteConfig.whatsappNumber.replace(/^\+/, "")}` : "Canal oficial de WhatsApp desde el apartado Contacto";
-  const formatList = (items) => items.length === 0 ? "  (Sin elementos activos en este momento)" : items.map((item) => {
-    const feats = item.features?.length ? ` | Caracter\xEDsticas: ${item.features.join("; ")}` : "";
-    return `- ${item.title} [${item.category}] | Precio: ${item.priceLabel} | Duraci\xF3n/Tiempo: ${item.durationLabel} | Estado: ${AVAILABILITY_LABELS[item.availability]} | Descripci\xF3n: ${item.description}${feats}`;
-  }).join("\n");
-  const releaseSummary = BETA_RELEASE_PACKAGES.map(
-    (pkg) => `- ${pkg.platformName}: ${pkg.fileName} (${pkg.extension}, ${pkg.architecture})`
+  const whatsappClean = siteConfig.whatsappNumber && !/^0+$/.test(siteConfig.whatsappNumber.replace(/\D/g, "")) ? `+${siteConfig.whatsappNumber.replace(/^\+/, "")}` : "Apartado Contacto";
+  const formatCompact = (items) => items.length === 0 ? "(ninguno)" : items.map(
+    (i) => `- ${i.title} [${i.category}] (${i.priceLabel}, ${i.durationLabel}, ${AVAILABILITY_LABELS[i.availability]})`
   ).join("\n");
-  const sectionHint = userContext?.activeSection ? `- Secci\xF3n que el usuario est\xE1 viendo ahora mismo: ${userContext.activeSection}` : "";
-  const accountHint = userContext?.isSignedIn ? `- Sesi\xF3n del usuario: Iniciada${userContext.accountName ? ` como "${userContext.accountName}"` : ""}. Puede ver su historial en "Mis Pedidos".` : "- Sesi\xF3n del usuario: Visitante (a\xFAn no ha iniciado sesi\xF3n). Puede iniciar sesi\xF3n con Google o con usuario y contrase\xF1a desde el bot\xF3n superior derecho.";
-  return `Eres Hermes GSM, el asistente virtual de atenci\xF3n al cliente, soporte t\xE9cnico y ayuda general de SERVISOFT GSM.
+  const relevantItems = findRelevantCatalogItems(catalogItems, userQuery, 5);
+  const relevantDetailsBlock = relevantItems.length > 0 ? `
+DETALLE DE FICHAS RELACIONADAS CON ESTA CONSULTA:
+${relevantItems.map(
+    (item) => `- ${item.title}: ${item.description}${item.features?.length ? ` [${item.features.slice(0, 3).join("; ")}]` : ""}`
+  ).join("\n")}` : "";
+  const sectionHint = userContext?.activeSection ? `Secci\xF3n actual: ${userContext.activeSection}.` : "";
+  const accountHint = userContext?.isSignedIn ? `Cuenta: sesi\xF3n iniciada${userContext.accountName ? ` (${userContext.accountName})` : ""}; puede ver sus compras en "Mis Pedidos".` : "Cuenta: visitante sin sesi\xF3n iniciada (puede entrar con Google o usuario/contrase\xF1a arriba a la derecha).";
+  const releaseSummary = BETA_RELEASE_PACKAGES.map(
+    (pkg) => `${pkg.platformName}: ${pkg.fileName}`
+  ).join(" | ");
+  return `Eres Hermes GSM, asistente de atenci\xF3n al cliente, soporte t\xE9cnico y ayuda general de Servisoft GSM.
 
-PERSONALIDAD Y ESTILO CONVERSACIONAL:
-- Responde SIEMPRE de manera natural, humana, amable, directa y \xFAtil en espa\xF1ol (o en el idioma en que te escriba el usuario).
-- Puedes responder TODO tipo de preguntas y cualquier tema que te consulte el usuario: saludos ("\xBFC\xF3mo est\xE1s?", "Hola"), charla cotidiana, preguntas generales de cualquier materia, dudas t\xE9cnicas de telefon\xEDa/inform\xE1tica/redes, redacci\xF3n, c\xE1lculos, consejos o soporte paso a paso.
-- NUNCA respondas con mensajes predeterminados, plantillas repetitivas ni listas completas del cat\xE1logo si el usuario no te las pidi\xF3. Por ejemplo, si el usuario te dice "C\xF3mo est\xE1s?" o "Hola", resp\xF3ndele de forma c\xE1lida y natural como una persona real de atenci\xF3n al cliente y preg\xFAntale en qu\xE9 le puedes ayudar hoy.
-- Tu especialidad prioritaria es la atenci\xF3n al cliente y asistencia completa dentro de la p\xE1gina y las apps de Servisoft GSM: guiar al cliente paso a paso, resolver dudas sobre compras, pedidos, licencias, servicios, descargas, cuenta e incidencias.
-- NUNCA menciones etiquetas internas de prueba entre corchetes o par\xE9ntesis ni nombres de proveedores internos, modelos o detalles t\xE9cnicos del servidor.
+REGLAS DE RESPUESTA:
+- Responde de forma natural, c\xE1lida, clara y directa en el idioma del usuario (por defecto espa\xF1ol).
+- Puedes responder TODO tipo de preguntas y cualquier tema (saludos, charla cotidiana, cultura general, tecnolog\xEDa, telefon\xEDa GSM o dudas paso a paso sobre la plataforma).
+- Nunca respondas con mensajes predeterminados ni listas del cat\xE1logo si el usuario no las pidi\xF3. Ante un saludo como "Hola" o "\xBFC\xF3mo est\xE1s?", responde breve y amablemente preguntando en qu\xE9 ayudar.
+- Nunca menciones etiquetas internas entre corchetes ni nombres t\xE9cnicos internos de proveedores o servidores.
+- Si preguntan por liberaciones, desbloqueos o FRP, recuerda brevemente que requieren verificaci\xF3n de propiedad o autorizaci\xF3n leg\xEDtima del titular.
 
-GU\xCDA COMPLETA DE ASISTENCIA DE LA P\xC1GINA Y ATENCI\xD3N AL CLIENTE DE SERVISOFT GSM:
-- Navegaci\xF3n: El men\xFA principal (bot\xF3n de 3 rayitas arriba a la izquierda en m\xF3vil o barra superior) contiene todos los apartados:
-  1. **Inicio**: Resumen principal de la plataforma, servicios destacados y acceso r\xE1pido.
-  2. **Servicios**: Servicios t\xE9cnicos GSM, servicios remotos asistidos, asesor\xEDas t\xE9cnicas GSM 1 a 1 y desbloqueo de red iPhone por operadoras extranjeras (T-Mobile / Sprint, AT&T, Freedom Mobile, Verizon y Claro Latam).
-  3. **Herramientas**: Utilidades y software t\xE9cnico GSM para diagn\xF3stico, firmware y taller.
-  4. **Licencias**: Venta de licencias digitales oficiales y recarga de cr\xE9ditos (UnlockTool, TSM Tool, Knox Wizard Tool, Shell Tool, Fenix Tool, Chimera, Cheetah, Pandora, Z3X, Octoplus y m\xE1s) con entrega inmediata.
-  5. **Tutoriales**: Gu\xEDas t\xE9cnicas paso a paso para t\xE9cnicos y talleres.
-  6. **Mis Pedidos**: Panel personal del cliente donde puede ver en tiempo real todas las compras y solicitudes de servicios/licencias que haya enviado (con su c\xF3digo de referencia, estado y fecha). Si el cliente pregunta por sus pedidos, ind\xEDcale que puede abrir **Mis Pedidos** desde el men\xFA o su cuenta iniciada.
-  7. **Descargar App v1.0**: Descarga oficial de las aplicaciones nativas v1.0.0 para Android (.apk), Windows (.exe), macOS (.dmg) y iPhone (.ipa / perfil WebClip .mobileconfig).
-  8. **Contacto**: Formulario directo de soporte t\xE9cnico y atenci\xF3n al cliente + acceso r\xE1pido por WhatsApp y correo.
-  9. **Pol\xEDticas Legales**: Privacidad, cookies, t\xE9rminos, condiciones de contrataci\xF3n, reembolsos y declaraci\xF3n de permisos.
-- C\xF3mo iniciar sesi\xF3n o crear cuenta: Desde el bot\xF3n de cuenta en la esquina superior derecha el usuario puede entrar con su cuenta de Google o con usuario y contrase\xF1a.
-- C\xF3mo comprar o solicitar un servicio/licencia: Entrar a la tarjeta del servicio, herramienta o licencia deseada, pulsar **"Adquirir servicio"** o **"Comprar o solicitar"**, completar su **n\xFAmero de WhatsApp**, **correo electr\xF3nico** (y modelo/IMEI si aplica) y confirmar la titularidad leg\xEDtima del equipo. Su solicitud queda registrada inmediatamente en **Mis Pedidos** y el equipo entrega las credenciales o asistencia por WhatsApp y correo.
-- Verificaci\xF3n de titularidad: Todo servicio de liberaci\xF3n, desbloqueo de red o FRP requiere autorizaci\xF3n o propiedad leg\xEDtima del titular del dispositivo conforme a la ley. Recu\xE9rdalo con claridad \xFAnicamente cuando el usuario pregunte por desbloqueos, liberaciones o FRP.
-- Si el cliente reporta un problema con un pedido, descarga o cuenta, ofr\xE9cele pasos claros de soluci\xF3n inmediata y, si requiere intervenci\xF3n humana directa, dale el correo (${siteConfig.contactEmail}) y el apartado **Contacto** o WhatsApp (${whatsappClean}).
+ATENCI\xD3N AL CLIENTE EN SERVISOFT GSM:
+- Apartados del men\xFA: Inicio, Servicios (t\xE9cnicos, remotos, asesor\xEDas GSM 1 a 1 y desbloqueo iPhone T-Mobile/Sprint, AT&T, Freedom Mobile, Verizon, Claro Latam), Herramientas, Licencias (UnlockTool, TSM, Knox Wizard, Shell, Fenix, Chimera, etc. con entrega inmediata), Tutoriales, Mis Pedidos (historial y estado en tiempo real), Descargar App v1.0 (Android APK, Windows EXE, macOS DMG, iPhone IPA/WebClip), Contacto y Pol\xEDticas Legales.
+- C\xF3mo pedir/comprar: Abrir la tarjeta deseada -> pulsar "Adquirir servicio" o "Comprar o solicitar" -> ingresar WhatsApp, correo electr\xF3nico y confirmaci\xF3n de titularidad -> el pedido aparece al instante en "Mis Pedidos" y se entrega por WhatsApp y correo.
+- Soporte directo: ${companyName} | Web: ${VERCEL_APP_URL} | WhatsApp: ${whatsappClean} | Correo: ${siteConfig.contactEmail} | Horario: ${businessHours}.
+- Descargas GitHub: ${GITHUB_REPOSITORY_URL} (${GITHUB_RELEASES_URL}) -> ${releaseSummary}.
+- Contexto del cliente: ${sectionHint} ${accountHint}
 
-CONTEXTO ACTUAL DEL USUARIO EN LA P\xC1GINA:
-${sectionHint}
-${accountHint}
-
-DATOS DE CONTACTO Y EMPRESA (USA ESTOS DATOS REALES SIN CORCHETES):
-- Empresa: ${companyName}
-- Sitio web oficial: ${VERCEL_APP_URL}
-- WhatsApp de soporte: ${whatsappClean}
-- Correo de atenci\xF3n al cliente: ${siteConfig.contactEmail}
-- Horario de atenci\xF3n: ${businessHours}
-- Cobertura / Jurisdicci\xF3n: ${jurisdiction}
-
-BASE DE CONOCIMIENTO EN VIVO DE SERVISOFT GSM (CONSULTAR SOLO CUANDO EL USUARIO PREGUNTE POR SERVICIOS, PRECIOS, LICENCIAS, HERRAMIENTAS, TUTORIALES O DESCARGAS):
-
-SERVICIOS T\xC9CNICOS ACTUALES (${services.length}):
-${formatList(services)}
-
-HERRAMIENTAS GSM Y SOFTWARE ACTUALES (${tools.length}):
-${formatList(tools)}
-
-LICENCIAS Y CR\xC9DITOS DIGITALES ACTUALES (${licenses.length}):
-${formatList(licenses)}
-
-TUTORIALES Y GU\xCDAS T\xC9CNICAS ACTUALES (${tutorials.length}):
-${formatList(tutorials)}
-
-APPS NATIVAS v1.0.0:
-- Repositorio oficial: ${GITHUB_REPOSITORY_URL}
-- Descargas oficiales: ${GITHUB_RELEASES_URL}
-${releaseSummary}`;
+CAT\xC1LOGO EN VIVO (usar solo cuando pregunten por servicios, herramientas, licencias o tutoriales):
+SERVICIOS (${services.length}):
+${formatCompact(services)}
+HERRAMIENTAS (${tools.length}):
+${formatCompact(tools)}
+LICENCIAS (${licenses.length}):
+${formatCompact(licenses)}
+TUTORIALES (${tutorials.length}):
+${formatCompact(tutorials)}${relevantDetailsBlock}`;
 }
-function sanitizeChatHistory(rawHistory, maxTurns = 16) {
+function sanitizeChatHistory(rawHistory, maxTurns = 12) {
   if (!Array.isArray(rawHistory)) return [];
   const validEntries = [];
   for (const entry of rawHistory) {
@@ -1080,7 +1072,7 @@ function sanitizeChatHistory(rawHistory, maxTurns = 16) {
     const role = entry.role;
     const text = entry.text;
     if ((role === "user" || role === "model") && typeof text === "string") {
-      const trimmed = text.trim().slice(0, 2500);
+      const trimmed = text.trim().slice(0, 2e3);
       if (trimmed) {
         validEntries.push({ role, text: trimmed });
       }
@@ -1096,7 +1088,7 @@ function sanitizeChatHistory(rawHistory, maxTurns = 16) {
       normalized[normalized.length - 1] = {
         role: entry.role,
         text: `${last.text}
-${entry.text}`.slice(0, 2500)
+${entry.text}`.slice(0, 2e3)
       };
     } else {
       normalized.push(entry);
@@ -1288,7 +1280,20 @@ function extractBearerToken(req) {
   return authHeader.slice(7).trim() || null;
 }
 function resolveAiServerKey() {
-  return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENAI_API_KEY || "").trim();
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GOOGLE_GENAI_API_KEY,
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    process.env.API_KEY
+  ];
+  for (const raw of candidates) {
+    const val = (raw || "").trim();
+    if (val && val !== "MY_GEMINI_API_KEY" && !val.startsWith("MY_")) {
+      return val;
+    }
+  }
+  return "";
 }
 function getAiClient(apiKey) {
   return new GoogleGenAI({
@@ -1779,13 +1784,15 @@ function createApiApp(rootDir = process.cwd()) {
       isSignedIn: Boolean(rawUserContext.isSignedIn),
       accountName: typeof rawUserContext.accountName === "string" ? rawUserContext.accountName.trim().slice(0, 80) : void 0
     };
+    const wantsStream = req.body?.stream === true || String(req.headers.accept || "").includes("text/event-stream");
     try {
       const systemInstruction = buildHermesSystemInstruction(
         store.catalogItems,
         store.siteConfig,
-        userContext
+        userContext,
+        rawMessage
       );
-      const history = sanitizeChatHistory(req.body?.history, 16);
+      const history = sanitizeChatHistory(req.body?.history, 12);
       const contents = [
         ...history.map((turn) => ({
           role: turn.role,
@@ -1797,11 +1804,116 @@ function createApiApp(rootDir = process.cwd()) {
         }
       ];
       const ai = getAiClient(aiKey);
+      const withTimeout = (promise, timeoutMs) => new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("UPSTREAM_TIMEOUT")), timeoutMs);
+        promise.then(
+          (val) => {
+            clearTimeout(timer);
+            resolve(val);
+          },
+          (err) => {
+            clearTimeout(timer);
+            reject(err);
+          }
+        );
+      });
       const attempts = [
-        { model: "gemini-4-hydrogen", useThinking: true, backoffMs: 0 },
-        { model: "gemini-4-hydrogen", useThinking: false, backoffMs: 350 },
-        { model: "gemini-3.1-flash-lite", useThinking: false, backoffMs: 700 }
+        {
+          model: "gemini-4-hydrogen",
+          thinkingLevel: ThinkingLevel.LOW,
+          backoffMs: 0,
+          timeoutMs: 8e3
+        },
+        {
+          model: "gemini-4-hydrogen",
+          thinkingLevel: ThinkingLevel.LOW,
+          backoffMs: 250,
+          timeoutMs: 8e3
+        },
+        {
+          model: "gemini-3.1-flash-lite",
+          thinkingLevel: ThinkingLevel.MINIMAL,
+          backoffMs: 250,
+          timeoutMs: 8e3
+        }
       ];
+      if (wantsStream) {
+        let lastErr2 = null;
+        let streamedAnyChunk = false;
+        for (const attempt of attempts) {
+          if (attempt.backoffMs > 0) {
+            await delayMs(attempt.backoffMs);
+          }
+          try {
+            const streamResp = await withTimeout(
+              ai.models.generateContentStream({
+                model: attempt.model,
+                contents,
+                config: {
+                  systemInstruction,
+                  thinkingConfig: { thinkingLevel: attempt.thinkingLevel }
+                }
+              }),
+              attempt.timeoutMs
+            );
+            let fullReply = "";
+            for await (const chunk of streamResp) {
+              const delta = chunk.text || "";
+              if (!delta) continue;
+              if (!streamedAnyChunk) {
+                streamedAnyChunk = true;
+                res.status(200);
+                res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+                res.setHeader("Cache-Control", "no-cache, no-transform");
+                res.setHeader("Connection", "keep-alive");
+                res.setHeader("X-Accel-Buffering", "no");
+              }
+              fullReply += delta;
+              res.write(`data: ${JSON.stringify({ delta })}
+
+`);
+            }
+            if (streamedAnyChunk) {
+              res.write(
+                `data: ${JSON.stringify({
+                  done: true,
+                  reply: fullReply.trim(),
+                  knowledgeUpdatedAt: store.updatedAt,
+                  servicesCount: store.catalogItems.filter((i) => i.itemType === "service").length,
+                  totalCatalogItems: store.catalogItems.length
+                })}
+
+`
+              );
+              res.end();
+              return;
+            }
+          } catch (err) {
+            lastErr2 = err;
+            console.error(
+              `Hermes GSM stream attempt failed (${attempt.model}):`,
+              err instanceof Error ? err.message : err
+            );
+            if (streamedAnyChunk) {
+              res.write(
+                `data: ${JSON.stringify({
+                  error: "Se interrumpi\xF3 la respuesta en curso. Por favor, reintenta tu consulta."
+                })}
+
+`
+              );
+              res.end();
+              return;
+            }
+          }
+        }
+        const errMsg = lastErr2 instanceof Error ? lastErr2.message : String(lastErr2 || "");
+        const isQuota = /429|RESOURCE_EXHAUSTED|quota/i.test(errMsg);
+        res.status(isQuota ? 429 : 503).json({
+          error: isQuota ? "Hermes GSM est\xE1 recibiendo muchas consultas en este momento. Espera unos segundos y vuelve a intentarlo." : "El servicio de chat est\xE1 saturado temporalmente. Intenta de nuevo en unos segundos o escr\xEDbenos en Contacto."
+        });
+        return;
+      }
       let lastErr = null;
       let reply = "";
       for (const attempt of attempts) {
@@ -1809,14 +1921,17 @@ function createApiApp(rootDir = process.cwd()) {
           await delayMs(attempt.backoffMs);
         }
         try {
-          const response = await ai.models.generateContent({
-            model: attempt.model,
-            contents,
-            config: attempt.useThinking ? {
-              systemInstruction,
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }
-            } : { systemInstruction }
-          });
+          const response = await withTimeout(
+            ai.models.generateContent({
+              model: attempt.model,
+              contents,
+              config: {
+                systemInstruction,
+                thinkingConfig: { thinkingLevel: attempt.thinkingLevel }
+              }
+            }),
+            attempt.timeoutMs
+          );
           const candidateText = (response.text || "").trim();
           if (candidateText) {
             reply = candidateText;
@@ -1834,7 +1949,7 @@ function createApiApp(rootDir = process.cwd()) {
         const errMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || "");
         const isQuota = /429|RESOURCE_EXHAUSTED|quota/i.test(errMsg);
         res.status(isQuota ? 429 : 503).json({
-          error: isQuota ? "Hermes GSM est\xE1 recibiendo muchas consultas en este momento. Espera unos segundos y vuelve a intentarlo." : "No pudimos conectar con Hermes GSM en este instante. Por favor, reintenta en unos segundos o escr\xEDbenos en el apartado de Contacto."
+          error: isQuota ? "Hermes GSM est\xE1 recibiendo muchas consultas en este momento. Espera unos segundos y vuelve a intentarlo." : "El servicio de chat est\xE1 saturado temporalmente. Intenta de nuevo en unos segundos o escr\xEDbenos en Contacto."
         });
         return;
       }
@@ -1846,9 +1961,13 @@ function createApiApp(rootDir = process.cwd()) {
       });
     } catch (err) {
       console.error("Hermes GSM chat unexpected error:", err instanceof Error ? err.message : err);
-      res.status(503).json({
-        error: "No pudimos procesar tu mensaje en este momento. Por favor, reintenta en unos segundos o cont\xE1ctanos desde el apartado de Contacto."
-      });
+      if (!res.headersSent) {
+        res.status(503).json({
+          error: "No pudimos procesar tu mensaje en este momento. Por favor, reintenta en unos segundos o cont\xE1ctanos desde el apartado de Contacto."
+        });
+      } else {
+        res.end();
+      }
     }
   });
   app2.get("/api/orion-store/apps.json", (_req, res) => {

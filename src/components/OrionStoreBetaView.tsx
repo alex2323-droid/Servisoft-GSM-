@@ -229,15 +229,30 @@ export const OrionStoreBetaView: React.FC<OrionStoreBetaViewProps> = () => {
 
               <div className="divide-y divide-white/8 border border-white/10 rounded-xl bg-[#080914] text-xs">
                 {[
-                  { key: 'id', label: 'ID', value: activeSubmission.id },
-                  { key: 'desc', label: 'Descripción (EN)', value: activeSubmission.description },
-                  { key: 'kw', label: 'releaseKeyword', value: activeSubmission.releaseKeyword },
+                  {
+                    key: 'repo',
+                    label: orionTarget === 'PC' ? 'Download URL (.exe)' : 'Repo URL *',
+                    value:
+                      orionTarget === 'PC'
+                        ? activeSubmission.downloadUrl
+                        : activeSubmission.repoUrl,
+                  },
+                  { key: 'name', label: 'Name *', value: activeSubmission.name },
+                  { key: 'cat', label: 'Category *', value: activeSubmission.category },
+                  { key: 'author', label: 'Author *', value: activeSubmission.author },
                   {
                     key: 'pkg',
-                    label: 'packageName',
-                    value: activeSubmission.packageName || '(vacío para PC)',
+                    label: 'App ID (packageName)',
+                    value: activeSubmission.packageName || '(no aplica para PC)',
                   },
-                  { key: 'icon', label: 'Icono PNG', value: activeSubmission.icon },
+                  { key: 'desc', label: 'Description (EN)', value: activeSubmission.description },
+                  { key: 'kw', label: 'Release Keyword', value: activeSubmission.releaseKeyword },
+                  { key: 'icon', label: 'Icon URL (PNG)', value: activeSubmission.icon },
+                  ...activeSubmission.screenshots.map((shotUrl, idx) => ({
+                    key: `shot-${idx + 1}`,
+                    label: `Screenshot ${idx + 1}`,
+                    value: shotUrl,
+                  })),
                 ].map((row) => (
                   <div
                     key={row.key}
@@ -247,7 +262,7 @@ export const OrionStoreBetaView: React.FC<OrionStoreBetaViewProps> = () => {
                       <div className="text-[#9BA7FF] font-medium">{row.label}</div>
                       <div className="text-[#E5E7EB]/90 break-all font-mono">{row.value}</div>
                     </div>
-                    {row.value !== '(vacío para PC)' && (
+                    {row.value !== '(no aplica para PC)' && (
                       <button
                         type="button"
                         onClick={() => void copyText(row.key, row.value)}
