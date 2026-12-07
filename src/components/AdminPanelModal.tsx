@@ -14,6 +14,11 @@ import {
   MessageCircle,
   Mail,
   RefreshCw,
+  Upload,
+  RotateCcw,
+  Cloud,
+  CloudOff,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
@@ -39,6 +44,16 @@ import {
 } from '../utils/catalogLogic';
 import { PublicUserAccount } from '../utils/authLogic';
 import { ServiceOrderRecord, ServiceOrderStatus } from '../utils/orderLogic';
+import {
+  SiteMediaMap,
+  SiteMediaSlot,
+  SITE_MEDIA_SLOT_META,
+  compressDeviceImage,
+} from '../utils/imageCompression';
+
+interface SyncResult {
+  syncedToCloud: boolean;
+}
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -46,14 +61,32 @@ interface AdminPanelModalProps {
   account: PublicUserAccount | null;
   authToken: string | null;
   user: User | null;
+  isGoogleAdmin: boolean;
+  adminGoogleEmail: string;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   catalogItems: CatalogItemRecord[];
-  onSaveCatalogItem: (item: CatalogItemRecord, isNew: boolean) => Promise<void>;
-  onDeleteCatalogItem: (itemId: string) => Promise<void>;
+  onSaveCatalogItem: (item: CatalogItemRecord, isNew: boolean) => Promise<SyncResult>;
+  onDeleteCatalogItem: (itemId: string) => Promise<SyncResult>;
   siteConfig: SiteConfigRecord;
-  onSaveSiteConfig: (config: SiteConfigRecord) => Promise<void>;
+  onSaveSiteConfig: (config: SiteConfigRecord) => Promise<SyncResult>;
+  siteMedia: SiteMediaMap;
+  onSaveSiteMedia: (
+    slot: SiteMediaSlot,
+    imageData: string,
+    altText: string
+  ) => Promise<SyncResult>;
+  onResetSiteMedia: (slot: SiteMediaSlot) => Promise<SyncResult>;
 }
+
+interface MediaDraftState {
+  imageData: string;
+  altText: string;
+  approxKb?: number;
+  dirty: boolean;
+}
+
+const MEDIA_SLOTS: SiteMediaSlot[] = ['hero', 'diag', 'license'];
 
 export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   isOpen,
@@ -61,6 +94,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   account,
   authToken,
   user,
+  isGoogleAdmin,
+  adminGoogleEmail,
   onSignIn,
   onSignOut,
   catalogItems,
@@ -68,18 +103,55 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onDeleteCatalogItem,
   siteConfig,
   onSaveSiteConfig,
+  siteMedia,
+  onSaveSiteMedia,
+  onResetSiteMedia,
 }) => {
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'company'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'company' | 'media'>('orders');
   const [filterType, setFilterType] = useState<CatalogItemType>('service');
   const [editingItem, setEditingItem] = useState<CatalogItemRecord | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [configDraft, setConfigDraft] = useState<SiteConfigRecord>(siteConfig);
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
   const [orders, setOrders] = useState<ServiceOrderRecord[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
 
-  const isAdminAccount = account?.role === 'admin';
+  const [mediaDrafts, setMediaDrafts] = useState<Record<SiteMediaSlot, MediaDraftState>>({
+    hero: { imageData: siteMedia.hero.imageData, altText: siteMedia.hero.altText, dirty: false },
+    diag: { imageData: siteMedia.diag.imageData, altText: siteMedia.diag.altText, dirty: false },
+    license: {
+      imageData: siteMedia.license.imageData,
+      altText: siteMedia.license.altText,
+      dirty: false,
+    },
+  });
+  const [busyMediaSlot, setBusyMediaSlot] = useState<SiteMediaSlot | null>(null);
+
+  const isAdminAccount = account?.role === 'admin' || isGoogleAdmin;
+
+  useEffect(() => {
+    setConfigDraft(siteConfig);
+  }, [siteConfig]);
+
+  useEffect(() => {
+    setMediaDrafts((prev) => ({
+      hero: prev.hero.dirty
+        ? prev.hero
+        : { imageData: siteMedia.hero.imageData, altText: siteMedia.hero.altText, dirty: false },
+      diag: prev.diag.dirty
+        ? prev.diag
+        : { imageData: siteMedia.diag.imageData, altText: siteMedia.diag.altText, dirty: false },
+      license: prev.license.dirty
+        ? prev.license
+        : {
+            imageData: siteMedia.license.imageData,
+            altText: siteMedia.license.altText,
+            dirty: false,
+          },
+    }));
+  }, [siteMedia]);
 
   const loadLocalOrders = (): ServiceOrderRecord[] => {
     try {
@@ -93,13 +165,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   };
 
   const fetchOrders = async () => {
-    if (!authToken || !isAdminAccount) return;
+    if (!isAdminAccount || (!authToken && !isGoogleAdmin)) return;
     setLoadingOrders(true);
     const localList = loadLocalOrders();
     const mergedMap = new Map<string, ServiceOrderRecord>();
 
     try {
-      if (user && user.emailVerified) {
+      if (isGoogleAdmin) {
         try {
           const qOrders = query(collection(db, 'service_orders'), limit(50));
           const snap = await getDocs(qOrders);
@@ -137,21 +209,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         }
       }
 
-      try {
-        const res = await fetch('/api/orders', {
-          headers: { Authorization: `Bearer ${authToken}` },
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const serverList = Array.isArray(data.orders) ? (data.orders as ServiceOrderRecord[]) : [];
-          for (const ord of serverList) {
-            if (ord && ord.reference && !mergedMap.has(ord.reference)) {
-              mergedMap.set(ord.reference, ord);
+      if (authToken) {
+        try {
+          const res = await fetch('/api/orders', {
+            headers: { Authorization: `Bearer ${authToken}` },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const serverList = Array.isArray(data.orders) ? (data.orders as ServiceOrderRecord[]) : [];
+            for (const ord of serverList) {
+              if (ord && ord.reference && !mergedMap.has(ord.reference)) {
+                mergedMap.set(ord.reference, ord);
+              }
             }
           }
+        } catch {
+          // continue with cloud + local orders
         }
-      } catch {
-        // continue with firestore + local orders
       }
 
       for (const ord of localList) {
@@ -166,18 +240,40 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen && isAdminAccount && authToken) {
+    if (isOpen && isAdminAccount && (authToken || isGoogleAdmin)) {
       void fetchOrders();
     }
-  }, [isOpen, isAdminAccount, authToken, user?.uid]);
+  }, [isOpen, isAdminAccount, authToken, isGoogleAdmin, user?.uid]);
 
   // Never render admin UI to non-admin users
   if (!isOpen || !isAdminAccount) return null;
 
   const filteredItems = catalogItems.filter((i) => i.itemType === filterType);
 
+  const handleConnectGoogleAdmin = async () => {
+    setConnectingGoogle(true);
+    setFeedbackMsg(null);
+    try {
+      await onSignIn();
+      setFeedbackMsg({
+        type: 'ok',
+        text: 'Cuenta Google conectada. Ya puedes guardar cambios globales para web, APK y PC.',
+      });
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'No se pudo conectar la cuenta Google de administrador.',
+      });
+    } finally {
+      setConnectingGoogle(false);
+    }
+  };
+
   const handleToggleOrderStatus = async (order: ServiceOrderRecord) => {
-    if (!authToken) return;
+    if (!authToken && !isGoogleAdmin) return;
     const nextStatus: ServiceOrderStatus = order.status === 'delivered' ? 'pending' : 'delivered';
     setOrders((prev) => {
       const next = prev.map((o) =>
@@ -198,7 +294,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           : `Pedido ${order.reference} devuelto a pendiente.`,
     });
 
-    if (user && user.emailVerified && order.id) {
+    if (isGoogleAdmin && order.id) {
       const path = `service_orders/${order.id}`;
       try {
         await updateDoc(doc(db, 'service_orders', order.id), {
@@ -213,17 +309,19 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       }
     }
 
-    try {
-      await fetch(`/api/orders/${encodeURIComponent(order.id)}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
-        body: JSON.stringify({ status: nextStatus }),
-      });
-    } catch {
-      // local state already updated
+    if (authToken) {
+      try {
+        await fetch(`/api/orders/${encodeURIComponent(order.id)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ status: nextStatus }),
+        });
+      } catch {
+        // local state already updated
+      }
     }
   };
 
@@ -272,17 +370,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
     setSaving(true);
     try {
-      await onSaveCatalogItem(
+      const result = await onSaveCatalogItem(
         {
           ...editingItem,
           ...validation.sanitized!,
         },
         isCreatingNew
       );
-      setFeedbackMsg({
-        type: 'ok',
-        text: 'Guardado en el servidor y sincronizado al instante con el catálogo y Hermes GSM.',
-      });
+      setFeedbackMsg(
+        result.syncedToCloud
+          ? {
+              type: 'ok',
+              text: 'Elemento guardado y sincronizado en la nube. Ya se refleja en la web, el APK y la app de PC.',
+            }
+          : {
+              type: 'err',
+              text: `Guardado solo en este dispositivo. Conecta tu Google (${adminGoogleEmail}) arriba para publicarlo en la web y en las demás apps.`,
+            }
+      );
       setEditingItem(null);
       setIsCreatingNew(false);
     } catch (err) {
@@ -295,15 +400,41 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   };
 
+  const handleDeleteItemClick = async (itemId: string) => {
+    try {
+      const result = await onDeleteCatalogItem(itemId);
+      setFeedbackMsg(
+        result.syncedToCloud
+          ? { type: 'ok', text: 'Elemento eliminado en la web, el APK y la app de PC.' }
+          : {
+              type: 'err',
+              text: `Eliminado solo en este dispositivo. Conecta tu Google (${adminGoogleEmail}) para sincronizarlo globalmente.`,
+            }
+      );
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No se pudo eliminar el elemento.',
+      });
+    }
+  };
+
   const handleSaveConfigForm = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await onSaveSiteConfig(configDraft);
-      setFeedbackMsg({
-        type: 'ok',
-        text: 'Configuración guardada y actualizada en el conocimiento de Hermes GSM.',
-      });
+      const result = await onSaveSiteConfig(configDraft);
+      setFeedbackMsg(
+        result.syncedToCloud
+          ? {
+              type: 'ok',
+              text: 'Configuración guardada y sincronizada en vivo. Ya aparece en la web, el APK y la app de PC.',
+            }
+          : {
+              type: 'err',
+              text: `Guardado solo en este dispositivo. Conecta tu cuenta Google (${adminGoogleEmail}) arriba para que el cambio aparezca en la web y en las demás apps.`,
+            }
+      );
     } catch (err) {
       setFeedbackMsg({
         type: 'err',
@@ -311,6 +442,106 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePickDeviceImage = async (
+    slot: SiteMediaSlot,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setBusyMediaSlot(slot);
+    setFeedbackMsg(null);
+    try {
+      const compressed = await compressDeviceImage(file, slot);
+      setMediaDrafts((prev) => ({
+        ...prev,
+        [slot]: {
+          ...prev[slot],
+          imageData: compressed.dataUrl,
+          approxKb: compressed.approxKb,
+          dirty: true,
+        },
+      }));
+      setFeedbackMsg({
+        type: 'ok',
+        text: `Imagen preparada (${compressed.width}x${compressed.height} · ~${compressed.approxKb} KB). Pulsa "Guardar y publicar imagen" para aplicarla en toda la plataforma.`,
+      });
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No se pudo procesar la imagen seleccionada.',
+      });
+    } finally {
+      setBusyMediaSlot(null);
+    }
+  };
+
+  const handleSaveMediaSlot = async (slot: SiteMediaSlot) => {
+    const draft = mediaDrafts[slot];
+    setBusyMediaSlot(slot);
+    setFeedbackMsg(null);
+    try {
+      const result = await onSaveSiteMedia(slot, draft.imageData, draft.altText);
+      setMediaDrafts((prev) => ({
+        ...prev,
+        [slot]: { ...prev[slot], dirty: false },
+      }));
+      setFeedbackMsg(
+        result.syncedToCloud
+          ? {
+              type: 'ok',
+              text: `Imagen "${SITE_MEDIA_SLOT_META[slot].label}" publicada en la web, el APK y la app de PC.`,
+            }
+          : {
+              type: 'err',
+              text: `Imagen guardada solo en este dispositivo. Conecta Google (${adminGoogleEmail}) arriba para publicarla en la web y las demás apps.`,
+            }
+      );
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Error al guardar la imagen.',
+      });
+    } finally {
+      setBusyMediaSlot(null);
+    }
+  };
+
+  const handleResetMediaSlot = async (slot: SiteMediaSlot) => {
+    setBusyMediaSlot(slot);
+    setFeedbackMsg(null);
+    try {
+      const result = await onResetSiteMedia(slot);
+      setMediaDrafts((prev) => ({
+        ...prev,
+        [slot]: {
+          imageData: siteMedia[slot].imageData,
+          altText: SITE_MEDIA_SLOT_META[slot].defaultAlt,
+          dirty: false,
+        },
+      }));
+      setFeedbackMsg(
+        result.syncedToCloud
+          ? {
+              type: 'ok',
+              text: `Imagen "${SITE_MEDIA_SLOT_META[slot].label}" restaurada a la versión original en toda la plataforma.`,
+            }
+          : {
+              type: 'ok',
+              text: `Imagen "${SITE_MEDIA_SLOT_META[slot].label}" restaurada localmente.`,
+            }
+      );
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Error al restaurar la imagen original.',
+      });
+    } finally {
+      setBusyMediaSlot(null);
     }
   };
 
@@ -323,7 +554,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       aria-labelledby="admin-panel-title"
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
     >
-      <div className="bg-[#0E1028] border border-white/15 rounded-2xl max-w-5xl w-full p-6 space-y-6 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
+      <div className="bg-[#0E1028] border border-white/15 rounded-2xl max-w-5xl w-full p-6 space-y-5 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div className="flex items-center gap-3">
@@ -335,7 +566,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 Panel de Administración de Servisoft GSM
               </h2>
               <p className="text-sm text-[#E5E7EB]/75">
-                Gestiona pedidos de clientes, catálogo de servicios y conocimiento en vivo de Hermes GSM.
+                Gestiona pedidos, catálogo, datos de contacto e imágenes de muestra en web, APK y PC.
               </p>
             </div>
           </div>
@@ -344,7 +575,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <div className="flex items-center gap-2 text-sm text-[#E5E7EB]">
               <ShieldCheck className="w-4 h-4 text-[#7C8CFF]" />
               <span>
-                Admin: <strong className="text-white">{account.username}</strong>
+                Admin: <strong className="text-white">{account?.username || user?.email}</strong>
               </span>
             </div>
 
@@ -360,11 +591,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             ) : (
               <button
                 type="button"
-                onClick={onSignIn}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-[#080914] hover:bg-white/10 text-[#E5E7EB] border border-white/15 rounded-lg transition-colors cursor-pointer"
+                onClick={() => void handleConnectGoogleAdmin()}
+                disabled={connectingGoogle}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold bg-[#3535D9] hover:bg-[#2929B8] disabled:opacity-60 text-white rounded-lg transition-colors cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
-                <span>Respaldo Firestore</span>
+                <span>{connectingGoogle ? 'Conectando...' : 'Conectar Google Admin'}</span>
               </button>
             )}
 
@@ -378,6 +610,39 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Cloud Sync Banner */}
+        {isGoogleAdmin ? (
+          <div className="p-3.5 rounded-xl bg-emerald-950/45 border border-emerald-500/35 flex flex-wrap items-center justify-between gap-3 text-sm text-emerald-100">
+            <div className="flex items-center gap-2.5">
+              <Cloud className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                <strong>Sincronización global activa</strong> ({user?.email}). Todos los cambios que
+                guardes aquí se actualizarán en la web, el APK de Android y la app de PC.
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="p-3.5 rounded-xl bg-amber-950/50 border border-amber-500/45 flex flex-wrap items-center justify-between gap-3 text-sm text-amber-100">
+            <div className="flex items-start gap-2.5 max-w-2xl">
+              <CloudOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                {user
+                  ? `Estás conectado con ${user.email}, que no tiene permisos globales. Cambia a ${adminGoogleEmail} para que tus cambios aparezcan en la web, el APK y la app de PC.`
+                  : `Modo local: los cambios que hagas sin conectar tu cuenta Google (${adminGoogleEmail}) NO aparecerán en la web ni en las demás apps.`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleConnectGoogleAdmin()}
+              disabled={connectingGoogle}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-[#080914] rounded-lg transition-colors shrink-0 cursor-pointer"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>{connectingGoogle ? 'Conectando...' : 'Conectar Google Admin'}</span>
+            </button>
+          </div>
+        )}
 
         {feedbackMsg && (
           <div
@@ -398,7 +663,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <button
               type="button"
               onClick={() => setFeedbackMsg(null)}
-              className="text-sm underline ml-4 cursor-pointer"
+              className="text-sm underline ml-4 cursor-pointer shrink-0"
             >
               Cerrar
             </button>
@@ -445,6 +710,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             }`}
           >
             Contacto, WhatsApp y legales
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('media')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl transition-colors cursor-pointer ${
+              activeTab === 'media'
+                ? 'bg-[#3535D9] text-white'
+                : 'bg-[#080914] text-[#E5E7EB] hover:bg-white/10'
+            }`}
+          >
+            <ImageIcon className="w-4 h-4" />
+            <span>Imágenes de muestra</span>
           </button>
         </div>
 
@@ -779,7 +1056,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => void onDeleteCatalogItem(item.id)}
+                      onClick={() => void handleDeleteItemClick(item.id)}
                       aria-label={`Eliminar ${item.title}`}
                       className="p-2 text-red-400 hover:bg-red-950/50 rounded-lg transition-colors cursor-pointer"
                     >
@@ -804,10 +1081,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  required
                   value={configDraft.whatsappNumber}
                   onChange={(e) =>
                     setConfigDraft({ ...configDraft, whatsappNumber: e.target.value })
                   }
+                  placeholder="Ej. 5215512345678"
                   className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white tabular-nums"
                 />
               </div>
@@ -817,6 +1096,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </label>
                 <input
                   type="email"
+                  required
                   value={configDraft.contactEmail}
                   onChange={(e) =>
                     setConfigDraft({ ...configDraft, contactEmail: e.target.value })
@@ -828,6 +1108,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <label className="block text-sm text-[#E5E7EB] mb-1">Horario de atención</label>
                 <input
                   type="text"
+                  required
                   value={configDraft.businessHours}
                   onChange={(e) =>
                     setConfigDraft({ ...configDraft, businessHours: e.target.value })
@@ -839,9 +1120,46 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <label className="block text-sm text-[#E5E7EB] mb-1">Denominación legal</label>
                 <input
                   type="text"
+                  required
                   value={configDraft.legalEntityName}
                   onChange={(e) =>
                     setConfigDraft({ ...configDraft, legalEntityName: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-[#E5E7EB] mb-1">Jurisdicción / País</label>
+                <input
+                  type="text"
+                  required
+                  value={configDraft.legalJurisdiction}
+                  onChange={(e) =>
+                    setConfigDraft({ ...configDraft, legalJurisdiction: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-[#E5E7EB] mb-1">ID fiscal / registro</label>
+                <input
+                  type="text"
+                  required
+                  value={configDraft.legalTaxId}
+                  onChange={(e) =>
+                    setConfigDraft({ ...configDraft, legalTaxId: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-sm text-[#E5E7EB] mb-1">Dirección legal</label>
+                <input
+                  type="text"
+                  required
+                  value={configDraft.legalAddress}
+                  onChange={(e) =>
+                    setConfigDraft({ ...configDraft, legalAddress: e.target.value })
                   }
                   className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white"
                 />
@@ -855,10 +1173,135 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold bg-[#3535D9] hover:bg-[#2929B8] disabled:opacity-60 text-white rounded-xl transition-colors cursor-pointer"
               >
                 <Database className="w-4 h-4" />
-                <span>{saving ? 'Guardando...' : 'Guardar configuración'}</span>
+                <span>{saving ? 'Guardando...' : 'Guardar y sincronizar configuración'}</span>
               </button>
             </div>
           </form>
+        )}
+
+        {activeTab === 'media' && (
+          <div className="space-y-4">
+            <p className="text-sm text-[#E5E7EB]/80">
+              Selecciona imágenes desde tu computadora o teléfono para reemplazar las fotos de
+              muestra de la página principal. Se optimizan automáticamente y se sincronizan en la
+              web, el APK y la app de PC.
+            </p>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {MEDIA_SLOTS.map((slot) => {
+                const meta = SITE_MEDIA_SLOT_META[slot];
+                const draft = mediaDrafts[slot];
+                const isBusy = busyMediaSlot === slot;
+                const isCustomStored = siteMedia[slot].isCustom;
+
+                return (
+                  <div
+                    key={slot}
+                    className="bg-[#080914] border border-white/12 rounded-xl p-4 flex flex-col justify-between space-y-4"
+                  >
+                    <div className="space-y-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm font-bold text-white">{meta.label}</h3>
+                          <span className="text-xs text-[#9BA7FF]">
+                            {draft.dirty
+                              ? 'Pendiente de guardar'
+                              : isCustomStored
+                              ? 'Personalizada'
+                              : 'Predeterminada'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#E5E7EB]/65">{meta.description}</p>
+                      </div>
+
+                      <div className="aspect-[16/9] rounded-lg overflow-hidden border border-white/10 bg-[#0E1028]">
+                        <img
+                          src={draft.imageData}
+                          alt={draft.altText}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`media-file-${slot}`}
+                          className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-semibold bg-[#10102D] hover:bg-[#3535D9] text-white border border-white/15 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Upload className="w-4 h-4" />
+                          <span>
+                            {isBusy ? 'Procesando...' : 'Elegir imagen del dispositivo'}
+                          </span>
+                        </label>
+                        <input
+                          id={`media-file-${slot}`}
+                          type="file"
+                          accept="image/*"
+                          disabled={isBusy}
+                          onChange={(e) => void handlePickDeviceImage(slot, e)}
+                          className="sr-only"
+                        />
+                        {draft.approxKb && (
+                          <p className="text-xs text-emerald-300 mt-1.5 tabular-nums">
+                            Lista para publicar (~{draft.approxKb} KB optimizada)
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`media-alt-${slot}`}
+                          className="block text-xs text-[#E5E7EB]/80 mb-1"
+                        >
+                          Descripción de la imagen
+                        </label>
+                        <input
+                          id={`media-alt-${slot}`}
+                          type="text"
+                          value={draft.altText}
+                          onChange={(e) =>
+                            setMediaDrafts((prev) => ({
+                              ...prev,
+                              [slot]: {
+                                ...prev[slot],
+                                altText: e.target.value,
+                                dirty: true,
+                              },
+                            }))
+                          }
+                          className="w-full px-3 py-2 text-xs bg-[#10102D] border border-white/15 rounded-lg text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleSaveMediaSlot(slot)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[#3535D9] hover:bg-[#2929B8] disabled:opacity-60 text-white rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>{isBusy ? 'Guardando...' : 'Guardar y publicar'}</span>
+                      </button>
+
+                      {(isCustomStored || draft.dirty) && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleResetMediaSlot(slot)}
+                          className="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium bg-[#10102D] hover:bg-white/10 text-[#E5E7EB] border border-white/15 rounded-lg transition-colors cursor-pointer"
+                          title="Restaurar imagen original"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Restaurar</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         )}
       </div>
     </div>

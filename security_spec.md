@@ -22,6 +22,11 @@
 6. **Site Configuration (`/site_configs/{configId}`)**:
    - Only `isAdmin()` can create or update site configuration documents.
    - `get` and `list` require `resource.data.isPublic == true || isAdmin()`.
+7. **Site Media (`/site_media/{mediaId}`)**:
+   - Stores Admin-replaceable showcase images (`hero`, `diag`, `license`) synced globally across Web, PC, and Android APK.
+   - `mediaId` must match `'hero' | 'diag' | 'license'` and equal `slot`.
+   - `imageData` is strictly bounded (`10 <= imageData.size() <= 350000`) to prevent 1MB Denial-of-Wallet storage abuse.
+   - Only verified `isAdmin()` can create, update, or delete media documents; public `get` and `list` require `resource.data.isPublic == true || isAdmin()`.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Payload 1 (Identity Spoofing on ServiceRequest / ServiceOrder)**: Authenticated user `user_A` creates a `service_requests` or `service_orders` document with `ownerId: "user_B"`. -> `PERMISSION_DENIED`.

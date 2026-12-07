@@ -463,3 +463,96 @@ test('ServiceOrder: valid owner create, owner read, owner cancel, and admin stat
     'PERMISSION_DENIED'
   );
 });
+
+function isValidSiteMedia(data: Record<string, unknown>): boolean {
+  const keys = ['slot', 'imageData', 'altText', 'isPublic', 'authorId', 'updatedAt'];
+  if (!hasExactKeys(data, keys)) return false;
+  return (
+    typeof data.slot === 'string' &&
+    ['hero', 'diag', 'license'].includes(data.slot) &&
+    typeof data.imageData === 'string' &&
+    data.imageData.length >= 10 &&
+    data.imageData.length <= 350000 &&
+    typeof data.altText === 'string' &&
+    data.altText.length >= 2 &&
+    data.altText.length <= 140 &&
+    typeof data.isPublic === 'boolean' &&
+    isValidId(data.authorId) &&
+    typeof data.updatedAt === 'string'
+  );
+}
+
+function evaluateCreateSiteMedia(
+  auth: AuthContext | null,
+  adminUids: Set<string>,
+  mediaId: string,
+  incoming: Record<string, unknown>
+): 'ALLOW' | 'PERMISSION_DENIED' {
+  const allowed =
+    isVerifiedUser(auth) &&
+    isValidId(mediaId) &&
+    isValidSiteMedia(incoming) &&
+    auth !== null &&
+    incoming.slot === mediaId &&
+    incoming.authorId === auth.uid &&
+    incoming.updatedAt === REQUEST_TIME &&
+    isAdmin(auth, adminUids);
+  return allowed ? 'ALLOW' : 'PERMISSION_DENIED';
+}
+
+function evaluateUpdateSiteMedia(
+  auth: AuthContext | null,
+  adminUids: Set<string>,
+  mediaId: string,
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>
+): 'ALLOW' | 'PERMISSION_DENIED' {
+  const allowedMutableKeys = ['imageData', 'altText', 'isPublic', 'authorId', 'updatedAt'];
+  const affectedKeys = Object.keys(incoming).filter((k) => incoming[k] !== existing[k]);
+  const allowed =
+    isVerifiedUser(auth) &&
+    isValidId(mediaId) &&
+    isValidSiteMedia(incoming) &&
+    incoming.slot === existing.slot &&
+    incoming.updatedAt === REQUEST_TIME &&
+    isAdmin(auth, adminUids) &&
+    affectedKeys.every((k) => allowedMutableKeys.includes(k));
+  return allowed ? 'ALLOW' : 'PERMISSION_DENIED';
+}
+
+const validSiteMediaBase = {
+  slot: 'hero',
+  imageData: 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=',
+  altText: 'Estación de trabajo Servisoft GSM personalizada',
+  isPublic: true,
+  authorId: 'admin_1',
+  updatedAt: REQUEST_TIME,
+};
+
+test('SiteMedia: admin create/update succeed while non-admin, oversized payload, slot mismatch, and shadow fields fail', () => {
+  assert.equal(evaluateCreateSiteMedia(verifiedAdmin, adminSet, 'hero', validSiteMediaBase), 'ALLOW');
+  assert.equal(
+    evaluateUpdateSiteMedia(verifiedAdmin, adminSet, 'hero', validSiteMediaBase, {
+      ...validSiteMediaBase,
+      altText: 'Nueva estación GSM',
+    }),
+    'ALLOW'
+  );
+  assert.equal(evaluateCreateSiteMedia(verifiedUserA, adminSet, 'hero', { ...validSiteMediaBase, authorId: 'user_A' }), 'PERMISSION_DENIED');
+  assert.equal(evaluateCreateSiteMedia(verifiedAdmin, adminSet, 'diag', validSiteMediaBase), 'PERMISSION_DENIED');
+  assert.equal(
+    evaluateCreateSiteMedia(verifiedAdmin, adminSet, 'hero', {
+      ...validSiteMediaBase,
+      imageData: 'A'.repeat(360000),
+    }),
+    'PERMISSION_DENIED'
+  );
+  assert.equal(
+    evaluateCreateSiteMedia(verifiedAdmin, adminSet, 'hero', {
+      ...validSiteMediaBase,
+      ghostField: true,
+    }),
+    'PERMISSION_DENIED'
+  );
+});
+

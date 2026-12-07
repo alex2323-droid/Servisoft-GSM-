@@ -3,6 +3,56 @@ const path = require('path');
 
 const APP_URL = process.env.ELECTRON_START_URL || 'https://servisoft-gsm.vercel.app/';
 
+function isInAppPopupUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'servisoft-gsm.vercel.app' ||
+      (host.startsWith('servisoft-gsm-') && host.endsWith('.vercel.app')) ||
+      host === 'accounts.google.com' ||
+      host === 'apis.google.com' ||
+      host.endsWith('.google.com') ||
+      host.endsWith('.firebaseapp.com') ||
+      host.endsWith('.web.app') ||
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      rawUrl === 'about:blank'
+    );
+  } catch {
+    return rawUrl === 'about:blank';
+  }
+}
+
+function attachWindowOpenPolicy(targetWindow) {
+  targetWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isInAppPopupUrl(url)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          parent: targetWindow,
+          width: 540,
+          height: 700,
+          autoHideMenuBar: true,
+          backgroundColor: '#080914',
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+          },
+        },
+      };
+    }
+
+    if (url && url !== 'about:blank') {
+      shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+}
+
 function createMainWindow() {
   const mainWindow = new BrowserWindow({
     width: 1360,
@@ -20,12 +70,13 @@ function createMainWindow() {
     },
   });
 
-  mainWindow.loadURL(APP_URL);
+  attachWindowOpenPolicy(mainWindow);
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
-    return { action: 'deny' };
+  mainWindow.webContents.on('did-create-window', (childWindow) => {
+    attachWindowOpenPolicy(childWindow);
   });
+
+  mainWindow.loadURL(APP_URL);
 }
 
 app.whenReady().then(() => {

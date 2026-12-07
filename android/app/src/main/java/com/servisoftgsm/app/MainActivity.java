@@ -2,6 +2,7 @@ package com.servisoftgsm.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -27,8 +28,11 @@ public class MainActivity extends Activity {
         if (host == null) return false;
         String lower = host.toLowerCase();
         return ALLOWED_HOST.equals(lower)
+                || (lower.startsWith("servisoft-gsm-") && lower.endsWith(".vercel.app"))
                 || lower.endsWith(".firebaseapp.com")
+                || lower.endsWith(".web.app")
                 || lower.equals("accounts.google.com")
+                || lower.equals("apis.google.com")
                 || lower.endsWith(".google.com");
     }
 
@@ -69,16 +73,68 @@ public class MainActivity extends Activity {
                 String extra = result != null ? result.getExtra() : null;
                 if (extra != null) {
                     Uri uri = Uri.parse(extra);
-                    if (isInAppHost(uri.getHost())) {
-                        view.loadUrl(extra);
+                    if (!isInAppHost(uri.getHost())) {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                        } catch (Exception ignored) {
+                        }
                         return false;
                     }
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                    } catch (Exception ignored) {
-                    }
                 }
-                return false;
+
+                if (resultMsg == null || !(resultMsg.obj instanceof WebView.WebViewTransport)) {
+                    return false;
+                }
+
+                final Dialog authDialog = new Dialog(MainActivity.this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+                final WebView popupWebView = new WebView(MainActivity.this);
+                popupWebView.setBackgroundColor(Color.parseColor("#080914"));
+
+                WebSettings popupSettings = popupWebView.getSettings();
+                popupSettings.setJavaScriptEnabled(true);
+                popupSettings.setDomStorageEnabled(true);
+                popupSettings.setDatabaseEnabled(true);
+                popupSettings.setSupportMultipleWindows(true);
+                popupSettings.setJavaScriptCanOpenWindowsAutomatically(true);
+                CookieManager.getInstance().setAcceptThirdPartyCookies(popupWebView, true);
+
+                popupWebView.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView pView, WebResourceRequest request) {
+                        Uri uri = request.getUrl();
+                        if (uri == null) return false;
+                        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
+                        String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
+                        if (("https".equals(scheme) || "http".equals(scheme)) && isInAppHost(host)) {
+                            return false;
+                        }
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                        } catch (Exception ignored) {
+                        }
+                        authDialog.dismiss();
+                        return true;
+                    }
+                });
+
+                popupWebView.setWebChromeClient(new WebChromeClient() {
+                    @Override
+                    public void onCloseWindow(WebView window) {
+                        if (authDialog.isShowing()) {
+                            authDialog.dismiss();
+                        }
+                        window.destroy();
+                    }
+                });
+
+                authDialog.setContentView(popupWebView);
+                authDialog.setOnDismissListener(d -> popupWebView.destroy());
+                authDialog.show();
+
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(popupWebView);
+                resultMsg.sendToTarget();
+                return true;
             }
         });
 

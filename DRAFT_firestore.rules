@@ -135,6 +135,22 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    // Validation Blueprint: SiteMedia
+    function isValidSiteMedia(data) {
+      return data.keys().hasAll([
+          'slot', 'imageData', 'altText', 'isPublic', 'authorId', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'slot', 'imageData', 'altText', 'isPublic', 'authorId', 'updatedAt'
+        ]) &&
+        data.slot is string && (data.slot == 'hero' || data.slot == 'diag' || data.slot == 'license') &&
+        data.imageData is string && data.imageData.size() >= 10 && data.imageData.size() <= 350000 &&
+        data.altText is string && data.altText.size() >= 2 && data.altText.size() <= 140 &&
+        data.isPublic is bool &&
+        isValidId(data.authorId) &&
+        data.updatedAt is timestamp;
+    }
+
     // Collection: /admins/{adminId}
     match /admins/{adminId} {
       allow get: if isVerifiedUser() && isValidId(adminId) && request.auth.uid == adminId;
@@ -270,6 +286,33 @@ service cloud.firestore {
         );
 
       allow delete: if false;
+    }
+
+    // Collection: /site_media/{mediaId}
+    match /site_media/{mediaId} {
+      allow get: if isValidId(mediaId) && (existing().isPublic == true || isAdmin());
+      allow list: if existing().isPublic == true;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(mediaId) &&
+        isValidSiteMedia(incoming()) &&
+        incoming().slot == mediaId &&
+        incoming().authorId == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(mediaId) &&
+        isValidSiteMedia(incoming()) &&
+        incoming().slot == existing().slot &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'imageData', 'altText', 'isPublic', 'authorId', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(mediaId) && isAdmin();
     }
   }
 }
