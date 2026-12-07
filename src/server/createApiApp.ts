@@ -428,6 +428,77 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     });
   });
 
+  let cachedLatestRelease: {
+    latestVersion: string;
+    releaseUrl: string;
+    checkedAt: number;
+  } | null = null;
+
+  app.get('/api/app-version', async (_req, res) => {
+    const fallbackVersion = '1.0.0';
+    const fallbackUrl = 'https://github.com/alex2323-droid/Servisoft-GSM-/releases/latest';
+    const now = Date.now();
+
+    if (cachedLatestRelease && now - cachedLatestRelease.checkedAt < 5 * 60 * 1000) {
+      res.json({
+        latestVersion: cachedLatestRelease.latestVersion,
+        releaseUrl: cachedLatestRelease.releaseUrl,
+        downloads: {
+          android: cachedLatestRelease.releaseUrl,
+          windows: cachedLatestRelease.releaseUrl,
+          mac: cachedLatestRelease.releaseUrl,
+          iphone: cachedLatestRelease.releaseUrl,
+        },
+      });
+      return;
+    }
+
+    let latestVersion = fallbackVersion;
+    let releaseUrl = fallbackUrl;
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const ghRes = await fetch(
+        'https://api.github.com/repos/alex2323-droid/Servisoft-GSM-/releases/latest',
+        {
+          headers: {
+            Accept: 'application/vnd.github+json',
+            'User-Agent': 'Servisoft-GSM-Updater',
+          },
+          signal: controller.signal,
+        }
+      );
+      clearTimeout(timer);
+      if (ghRes.ok) {
+        const data = (await ghRes.json().catch(() => ({}))) as {
+          tag_name?: string;
+          html_url?: string;
+        };
+        if (typeof data.tag_name === 'string' && data.tag_name.trim()) {
+          latestVersion = data.tag_name.trim().replace(/^v/i, '');
+        }
+        if (typeof data.html_url === 'string' && data.html_url.startsWith('https://')) {
+          releaseUrl = data.html_url;
+        }
+      }
+    } catch {
+      // keep safe fallback version when offline or GitHub API is unreachable
+    }
+
+    cachedLatestRelease = { latestVersion, releaseUrl, checkedAt: now };
+    res.json({
+      latestVersion,
+      releaseUrl,
+      downloads: {
+        android: releaseUrl,
+        windows: releaseUrl,
+        mac: releaseUrl,
+        iphone: releaseUrl,
+      },
+    });
+  });
+
   // =========================================================================
   // AUTHENTICATION (Username & Password + Admin Account)
   // =========================================================================

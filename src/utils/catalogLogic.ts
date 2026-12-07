@@ -1060,7 +1060,7 @@ export interface OrionStoreAppManifest {
 export const BETA_RELEASE_PACKAGES: BetaReleasePackage[] = [
   {
     id: 'android',
-    platformName: 'Android (Orión Store & Sideload)',
+    platformName: 'Android (APK Oficial)',
     badge: 'APK Universal · v1.0.0',
     fileName: 'Servisoft-GSM-v1.0.0-universal.apk',
     extension: '.apk',
@@ -1072,7 +1072,7 @@ export const BETA_RELEASE_PACKAGES: BetaReleasePackage[] = [
     githubReleaseUrl:
       'https://github.com/alex2323-droid/Servisoft-GSM-/releases/download/v1.0.0/Servisoft-GSM-v1.0.0-universal.apk',
     requirements: [
-      'Compatible con Orión Store (RookieEnough/Orion-Store)',
+      'Instalador universal firmado compatible con Android 8.0 o superior',
       'Firma v2/v3 APK Signature Scheme y verificación SHA-256',
       'Menú superior desplegable (3 rayitas) y asistente Hermes GSM',
     ],
@@ -1093,7 +1093,7 @@ export const BETA_RELEASE_PACKAGES: BetaReleasePackage[] = [
     requirements: [
       'Menú superior izquierdo (3 rayitas) optimizado para PC',
       'Conectado a https://servisoft-gsm.vercel.app/ con Hermes GSM en vivo',
-      'Ejecutable verificable con hash SHA-256 para Orión Store PC',
+      'Ejecutable verificable con suma criptográfica SHA-256',
     ],
   },
   {

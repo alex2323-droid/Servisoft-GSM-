@@ -863,7 +863,7 @@ var GITHUB_RELEASES_URL = "https://github.com/alex2323-droid/Servisoft-GSM-/rele
 var BETA_RELEASE_PACKAGES = [
   {
     id: "android",
-    platformName: "Android (Ori\xF3n Store & Sideload)",
+    platformName: "Android (APK Oficial)",
     badge: "APK Universal \xB7 v1.0.0",
     fileName: "Servisoft-GSM-v1.0.0-universal.apk",
     extension: ".apk",
@@ -874,7 +874,7 @@ var BETA_RELEASE_PACKAGES = [
     downloadEndpoint: "/api/releases/download/android",
     githubReleaseUrl: "https://github.com/alex2323-droid/Servisoft-GSM-/releases/download/v1.0.0/Servisoft-GSM-v1.0.0-universal.apk",
     requirements: [
-      "Compatible con Ori\xF3n Store (RookieEnough/Orion-Store)",
+      "Instalador universal firmado compatible con Android 8.0 o superior",
       "Firma v2/v3 APK Signature Scheme y verificaci\xF3n SHA-256",
       "Men\xFA superior desplegable (3 rayitas) y asistente Hermes GSM"
     ]
@@ -894,7 +894,7 @@ var BETA_RELEASE_PACKAGES = [
     requirements: [
       "Men\xFA superior izquierdo (3 rayitas) optimizado para PC",
       "Conectado a https://servisoft-gsm.vercel.app/ con Hermes GSM en vivo",
-      "Ejecutable verificable con hash SHA-256 para Ori\xF3n Store PC"
+      "Ejecutable verificable con suma criptogr\xE1fica SHA-256"
     ]
   },
   {
@@ -1044,7 +1044,7 @@ REGLAS DE RESPUESTA:
 - Responde de forma natural, c\xE1lida, clara y directa en el idioma del usuario (por defecto espa\xF1ol).
 - Puedes responder TODO tipo de preguntas y cualquier tema (saludos, charla cotidiana, cultura general, tecnolog\xEDa, telefon\xEDa GSM o dudas paso a paso sobre la plataforma).
 - Nunca respondas con mensajes predeterminados ni listas del cat\xE1logo si el usuario no las pidi\xF3. Ante un saludo como "Hola" o "\xBFC\xF3mo est\xE1s?", responde breve y amablemente preguntando en qu\xE9 ayudar.
-- Nunca menciones etiquetas internas entre corchetes ni nombres t\xE9cnicos internos de proveedores o servidores.
+- Nunca menciones etiquetas internas entre corchetes, "Ori\xF3n Store" ni nombres t\xE9cnicos internos de proveedores o servidores.
 - Si preguntan por liberaciones, desbloqueos o FRP, recuerda brevemente que requieren verificaci\xF3n de propiedad o autorizaci\xF3n leg\xEDtima del titular.
 
 ATENCI\xD3N AL CLIENTE EN SERVISOFT GSM:
@@ -1456,6 +1456,63 @@ function createApiApp(rootDir = process.cwd()) {
       version: "1.0.0",
       website: "https://servisoft-gsm.vercel.app/",
       hermesReady: Boolean(resolveAiServerKey())
+    });
+  });
+  let cachedLatestRelease = null;
+  app2.get("/api/app-version", async (_req, res) => {
+    const fallbackVersion = "1.0.0";
+    const fallbackUrl = "https://github.com/alex2323-droid/Servisoft-GSM-/releases/latest";
+    const now = Date.now();
+    if (cachedLatestRelease && now - cachedLatestRelease.checkedAt < 5 * 60 * 1e3) {
+      res.json({
+        latestVersion: cachedLatestRelease.latestVersion,
+        releaseUrl: cachedLatestRelease.releaseUrl,
+        downloads: {
+          android: cachedLatestRelease.releaseUrl,
+          windows: cachedLatestRelease.releaseUrl,
+          mac: cachedLatestRelease.releaseUrl,
+          iphone: cachedLatestRelease.releaseUrl
+        }
+      });
+      return;
+    }
+    let latestVersion = fallbackVersion;
+    let releaseUrl = fallbackUrl;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3e3);
+      const ghRes = await fetch(
+        "https://api.github.com/repos/alex2323-droid/Servisoft-GSM-/releases/latest",
+        {
+          headers: {
+            Accept: "application/vnd.github+json",
+            "User-Agent": "Servisoft-GSM-Updater"
+          },
+          signal: controller.signal
+        }
+      );
+      clearTimeout(timer);
+      if (ghRes.ok) {
+        const data = await ghRes.json().catch(() => ({}));
+        if (typeof data.tag_name === "string" && data.tag_name.trim()) {
+          latestVersion = data.tag_name.trim().replace(/^v/i, "");
+        }
+        if (typeof data.html_url === "string" && data.html_url.startsWith("https://")) {
+          releaseUrl = data.html_url;
+        }
+      }
+    } catch {
+    }
+    cachedLatestRelease = { latestVersion, releaseUrl, checkedAt: now };
+    res.json({
+      latestVersion,
+      releaseUrl,
+      downloads: {
+        android: releaseUrl,
+        windows: releaseUrl,
+        mac: releaseUrl,
+        iphone: releaseUrl
+      }
     });
   });
   app2.get("/api/auth/status", (_req, res) => {

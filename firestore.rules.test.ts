@@ -24,7 +24,13 @@ function isVerifiedUser(auth: AuthContext | null): boolean {
 }
 
 function isAdmin(auth: AuthContext | null, adminUids: Set<string>): boolean {
-  return isVerifiedUser(auth) && auth !== null && (adminUids.has(auth.uid) || auth.email === 'alexparababi23@gmail.com');
+  return (
+    isVerifiedUser(auth) &&
+    auth !== null &&
+    (adminUids.has(auth.uid) ||
+      auth.email === 'alexparababi23@gmail.com' ||
+      auth.email === 'farbenalat98@gmail.com')
+  );
 }
 
 function hasExactKeys(data: Record<string, unknown>, allowedKeys: string[]): boolean {
@@ -551,6 +557,31 @@ test('SiteMedia: admin create/update succeed while non-admin, oversized payload,
     evaluateCreateSiteMedia(verifiedAdmin, adminSet, 'hero', {
       ...validSiteMediaBase,
       ghostField: true,
+    }),
+    'PERMISSION_DENIED'
+  );
+
+  const secondAdminVerified: AuthContext = {
+    uid: 'admin_2',
+    email: 'farbenalat98@gmail.com',
+    email_verified: true,
+  };
+  const secondAdminUnverified: AuthContext = {
+    uid: 'admin_2',
+    email: 'farbenalat98@gmail.com',
+    email_verified: false,
+  };
+  assert.equal(
+    evaluateCreateSiteMedia(secondAdminVerified, adminSet, 'hero', {
+      ...validSiteMediaBase,
+      authorId: 'admin_2',
+    }),
+    'ALLOW'
+  );
+  assert.equal(
+    evaluateCreateSiteMedia(secondAdminUnverified, adminSet, 'hero', {
+      ...validSiteMediaBase,
+      authorId: 'admin_2',
     }),
     'PERMISSION_DENIED'
   );

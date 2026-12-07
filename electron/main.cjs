@@ -76,7 +76,10 @@ function createMainWindow() {
     attachWindowOpenPolicy(childWindow);
   });
 
-  mainWindow.loadURL(APP_URL);
+  const baseUa = mainWindow.webContents.getUserAgent();
+  mainWindow.loadURL(APP_URL, {
+    userAgent: `${baseUa} ServisoftGSM-Desktop/1.0.0`,
+  });
 }
 
 app.whenReady().then(() => {

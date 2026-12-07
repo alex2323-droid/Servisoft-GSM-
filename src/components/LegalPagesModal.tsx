@@ -141,9 +141,9 @@ export const LEGAL_DOCUMENTS: LegalDocumentItem[] = [
   {
     id: 'orion-eula',
     number: '08',
-    title: 'EULA y Licencia de Distribución Beta 0.1 (Orión Store)',
+    title: 'EULA y Licencia de Uso de la Aplicación',
     summary:
-      'Acuerdo de Licencia de Usuario Final exigido para la publicación de paquetes ejecutables (.apk, .exe, .dmg, .ipa) en Orión Store y repositorios GitHub Releases.',
+      'Acuerdo de Licencia de Usuario Final aplicable a los paquetes ejecutables (.apk, .exe, .dmg, .ipa) publicados en los lanzamientos oficiales de Servisoft GSM.',
     sections: [
       {
         heading: '1. Concesión de Licencia para la Versión v1.0.0',
@@ -151,7 +151,7 @@ export const LEGAL_DOCUMENTS: LegalDocumentItem[] = [
       },
       {
         heading: '2. Naturaleza del Software y Limitación de Garantía',
-        body: 'El usuario reconoce que la versión v1.0.0 es verificada mediante suma criptográfica SHA-256 antes de su publicación en GitHub Releases y Orión Store. El software se distribuye "tal cual" (AS-IS) y las operaciones críticas de firmware deben contar siempre con respaldo previo de NVRAM/datos.',
+        body: 'El usuario reconoce que cada compilación v1.0.0 es verificada mediante suma criptográfica SHA-256 antes de su publicación oficial en GitHub Releases. El software se distribuye "tal cual" (AS-IS) y las operaciones críticas de firmware deben contar siempre con respaldo previo de NVRAM/datos.',
       },
       {
         heading: '3. Prohibición de Uso Ilícito o Sin Autorización del Titular',
@@ -162,21 +162,21 @@ export const LEGAL_DOCUMENTS: LegalDocumentItem[] = [
   {
     id: 'orion-cumplimiento',
     number: '09',
-    title: 'Cumplimiento Orión Store, GitHub Releases e Integridad SHA-256',
+    title: 'Distribución Oficial, GitHub Releases e Integridad SHA-256',
     summary:
-      'Declaración de transparencia, verificación de firmas criptográficas, ausencia de código malicioso y cumplimiento con la arquitectura Repo-as-a-Backend de Orión Store.',
+      'Declaración de transparencia, verificación de firmas criptográficas y ausencia de código malicioso en los paquetes de Servisoft GSM.',
     sections: [
       {
-        heading: '1. Arquitectura de Distribución Transparente en GitHub',
-        body: 'Conforme a los requisitos técnicos y legales de Orión Store (RookieEnough/Orion-Store y Orion-Data), todos los paquetes distribuidos a través del manifiesto apps.json provienen directamente de lanzamientos oficiales (GitHub Releases) asociados al identificador de paquete único com.servisoftgsm.app y al filtro releaseKeyword oficial.',
+        heading: '1. Distribución Transparente en GitHub Releases',
+        body: 'Todos los instaladores oficiales provienen directamente de los lanzamientos verificados del repositorio público de Servisoft GSM asociados al identificador único de aplicación com.servisoftgsm.app.',
       },
       {
-        heading: '2. Verificación Criptográfica SHA-256 y Auditoría Antimalware',
-        body: 'Cada archivo .apk, .exe, .dmg e .ipa publicado en la versión v1.0.0 incluye su huella criptográfica SHA-256 pública para que tanto el cliente de Orión Store como el usuario final puedan comprobar que el paquete no ha sido alterado por terceros. El software no contiene adware oculto, mineros ni telemetría no consentida.',
+        heading: '2. Verificación Criptográfica SHA-256 y Seguridad',
+        body: 'Cada archivo .apk, .exe, .dmg e .ipa publicado incluye su huella criptográfica SHA-256 pública para que cualquier usuario pueda comprobar que el paquete no ha sido alterado por terceros. El software no contiene adware oculto, mineros ni telemetría no consentida.',
       },
       {
-        heading: '3. Descargo de Responsabilidad frente a Tiendas de Terceros',
-        body: 'Orión Store actúa como índice descentralizado conectado a GitHub. Servisoft GSM es el único responsable editorial del contenido técnico, soporte y cumplimiento legal de su aplicación frente a los usuarios finales.',
+        heading: '3. Responsabilidad Editorial y Soporte',
+        body: 'Servisoft GSM es el único responsable editorial del contenido técnico, actualizaciones, soporte y cumplimiento legal de su aplicación frente a los usuarios finales.',
       },
     ],
   },
@@ -185,7 +185,7 @@ export const LEGAL_DOCUMENTS: LegalDocumentItem[] = [
     number: '10',
     title: 'Declaración de Permisos Multiplataforma (Android, PC, Mac y iPhone)',
     summary:
-      'Detalle obligatorio para Orión Store sobre los permisos del sistema operativo solicitados por la app en Android, Windows, macOS e iOS.',
+      'Detalle transparente sobre los permisos del sistema operativo solicitados por la aplicación en Android, Windows, macOS e iOS.',
     sections: [
       {
         heading: '1. Permisos en Android (AndroidManifest.xml · SDK 26–35)',
@@ -371,7 +371,7 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
             className="lg:col-span-4 bg-[#10102D] border border-white/10 rounded-xl p-4 space-y-1.5"
           >
             <p className="text-xs font-semibold text-[#E5E7EB]/70 px-3 py-2">
-              10 Apartados Legales (Web + Requisitos Orión Store)
+              Documentación Legal y Licencias (10 apartados)
             </p>
             {LEGAL_DOCUMENTS.map((doc) => {
               const active = doc.id === currentDoc.id;

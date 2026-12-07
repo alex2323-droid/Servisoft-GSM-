@@ -62,7 +62,7 @@ interface AdminPanelModalProps {
   authToken: string | null;
   user: User | null;
   isGoogleAdmin: boolean;
-  adminGoogleEmail: string;
+  adminGoogleEmails: readonly string[];
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   catalogItems: CatalogItemRecord[];
@@ -95,7 +95,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   authToken,
   user,
   isGoogleAdmin,
-  adminGoogleEmail,
+  adminGoogleEmails,
   onSignIn,
   onSignOut,
   catalogItems,
@@ -130,6 +130,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [busyMediaSlot, setBusyMediaSlot] = useState<SiteMediaSlot | null>(null);
 
   const isAdminAccount = account?.role === 'admin' || isGoogleAdmin;
+  const adminEmailsLabel = adminGoogleEmails.join(' o ');
 
   useEffect(() => {
     setConfigDraft(siteConfig);
@@ -385,7 +386,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             }
           : {
               type: 'err',
-              text: `Guardado solo en este dispositivo. Conecta tu Google (${adminGoogleEmail}) arriba para publicarlo en la web y en las demás apps.`,
+              text: `Guardado solo en este dispositivo. Conecta tu Google (${adminEmailsLabel}) arriba para publicarlo en la web y en las demás apps.`,
             }
       );
       setEditingItem(null);
@@ -408,7 +409,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           ? { type: 'ok', text: 'Elemento eliminado en la web, el APK y la app de PC.' }
           : {
               type: 'err',
-              text: `Eliminado solo en este dispositivo. Conecta tu Google (${adminGoogleEmail}) para sincronizarlo globalmente.`,
+              text: `Eliminado solo en este dispositivo. Conecta tu Google (${adminEmailsLabel}) para sincronizarlo globalmente.`,
             }
       );
     } catch (err) {
@@ -432,7 +433,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             }
           : {
               type: 'err',
-              text: `Guardado solo en este dispositivo. Conecta tu cuenta Google (${adminGoogleEmail}) arriba para que el cambio aparezca en la web y en las demás apps.`,
+              text: `Guardado solo en este dispositivo. Conecta tu cuenta Google (${adminEmailsLabel}) arriba para que el cambio aparezca en la web y en las demás apps.`,
             }
       );
     } catch (err) {
@@ -498,7 +499,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             }
           : {
               type: 'err',
-              text: `Imagen guardada solo en este dispositivo. Conecta Google (${adminGoogleEmail}) arriba para publicarla en la web y las demás apps.`,
+              text: `Imagen guardada solo en este dispositivo. Conecta Google (${adminEmailsLabel}) arriba para publicarla en la web y las demás apps.`,
             }
       );
     } catch (err) {
@@ -628,8 +629,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               <CloudOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
                 {user
-                  ? `Estás conectado con ${user.email}, que no tiene permisos globales. Cambia a ${adminGoogleEmail} para que tus cambios aparezcan en la web, el APK y la app de PC.`
-                  : `Modo local: los cambios que hagas sin conectar tu cuenta Google (${adminGoogleEmail}) NO aparecerán en la web ni en las demás apps.`}
+                  ? `Estás conectado con ${user.email}, que no tiene permisos globales. Cambia a ${adminEmailsLabel} para que tus cambios aparezcan en la web, el APK y la app de PC.`
+                  : `Modo local: los cambios que hagas sin conectar una cuenta Google autorizada (${adminEmailsLabel}) NO aparecerán en la web ni en las demás apps.`}
               </span>
             </div>
             <button

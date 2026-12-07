@@ -34,6 +34,7 @@ import {
   LogOut,
   Bot,
   ClipboardList,
+  RefreshCw,
 } from 'lucide-react';
 import {
   getRedirectResult,
@@ -93,6 +94,11 @@ import {
   SiteMediaSlot,
   SITE_MEDIA_SLOT_META,
 } from './utils/imageCompression';
+import {
+  AppRuntimeInfo,
+  detectAppRuntime,
+  isNewerVersion,
+} from './utils/appRuntime';
 import HERO_IMAGE_DEFAULT from './assets/images/hero_gsm_workstation_1796410046515.jpg';
 import DIAG_IMAGE_DEFAULT from './assets/images/gsm_software_diagnostic_1796410043864.jpg';
 import LICENSE_IMAGE_DEFAULT from './assets/images/gsm_digital_licensing_1796410045772.jpg';
@@ -184,7 +190,11 @@ export const APP_SECTIONS: NavSectionItem[] = [
   },
 ];
 
-export const ADMIN_GOOGLE_EMAIL = 'alexparababi23@gmail.com';
+export const ADMIN_GOOGLE_EMAILS = [
+  'alexparababi23@gmail.com',
+  'farbenalat98@gmail.com',
+] as const;
+export const ADMIN_GOOGLE_EMAIL = ADMIN_GOOGLE_EMAILS[0];
 
 const DEFAULT_SITE_MEDIA: SiteMediaMap = {
   hero: {
@@ -416,17 +426,83 @@ export function ServisoftApp() {
   const [diagImgFailed, setDiagImgFailed] = useState(false);
   const [licImgFailed, setLicImgFailed] = useState(false);
 
+  // Installed App Runtime Detection (PC Electron, Android APK, iOS/Standalone) & Update Notice
+  const [appRuntime] = useState<AppRuntimeInfo>(() => detectAppRuntime());
+  const [availableUpdate, setAvailableUpdate] = useState<{
+    latestVersion: string;
+    downloadUrl: string;
+  } | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+
   const isGoogleAdmin = Boolean(
-    user && user.emailVerified && (user.email || '').toLowerCase() === ADMIN_GOOGLE_EMAIL
+    user &&
+      user.emailVerified &&
+      ADMIN_GOOGLE_EMAILS.includes(
+        (user.email || '').toLowerCase() as (typeof ADMIN_GOOGLE_EMAILS)[number]
+      )
   );
   const isAdminAccount = account?.role === 'admin' || isGoogleAdmin;
 
+  const visibleSections = appRuntime.isInstalledApp
+    ? APP_SECTIONS.filter((sec) => sec.id !== 'orion-beta')
+    : APP_SECTIONS;
+
+  const visibleFaqItems = appRuntime.isInstalledApp
+    ? FAQ_ITEMS.filter((item) => item.id !== 'faq-3')
+    : FAQ_ITEMS;
+
   const navigateToSection = (sectionId: AppSectionId) => {
+    const targetSection: AppSectionId =
+      appRuntime.isInstalledApp && sectionId === 'orion-beta' ? 'inicio' : sectionId;
     setActiveLegalPageId(null);
-    setActiveSection(sectionId);
+    setActiveSection(targetSection);
     setDrawerOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  // Redirect away from download section when running inside an installed app
+  useEffect(() => {
+    if (appRuntime.isInstalledApp && activeSection === 'orion-beta') {
+      setActiveSection('inicio');
+    }
+  }, [appRuntime.isInstalledApp, activeSection]);
+
+  // Inside installed apps ONLY: check silently if a newer release is available
+  useEffect(() => {
+    if (!appRuntime.isInstalledApp) return;
+    let cancelled = false;
+    fetch('/api/app-version')
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            latestVersion?: string;
+            releaseUrl?: string;
+            downloads?: Partial<Record<'android' | 'windows' | 'mac' | 'iphone', string>>;
+          } | null
+        ) => {
+          if (cancelled || !data || typeof data.latestVersion !== 'string') return;
+          if (isNewerVersion(data.latestVersion, appRuntime.installedVersion)) {
+            const platformUrl =
+              appRuntime.platform !== 'web'
+                ? data.downloads?.[appRuntime.platform]
+                : undefined;
+            const downloadUrl =
+              platformUrl ||
+              data.releaseUrl ||
+              'https://github.com/alex2323-droid/Servisoft-GSM-/releases/latest';
+            setAvailableUpdate({
+              latestVersion: data.latestVersion,
+              downloadUrl,
+            });
+          }
+        }
+      )
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [appRuntime.isInstalledApp, appRuntime.installedVersion, appRuntime.platform]);
 
   // Detect scroll for clean header surface separation
   useEffect(() => {
@@ -1045,7 +1121,7 @@ export function ServisoftApp() {
     tutorialSearch
   );
 
-  // If user is viewing one of the 10 independent legal pages (7 Web + 3 Orion Store)
+  // If user is viewing one of the 10 independent legal pages
   if (activeLegalPageId) {
     return (
       <>
@@ -1172,6 +1248,48 @@ export function ServisoftApp() {
         </div>
       </header>
 
+      {/* IN-APP UPDATE NOTIFICATION (Shown ONLY inside installed apps when a newer version is published) */}
+      {appRuntime.isInstalledApp && availableUpdate && !updateDismissed && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-16 inset-x-0 z-30 px-3.5 sm:px-6 lg:px-8 pt-2.5 pointer-events-none"
+        >
+          <div className="max-w-4xl mx-auto pointer-events-auto bg-[#14173A]/95 backdrop-blur-md border border-[#3535D9]/70 rounded-2xl px-4 py-3 shadow-2xl flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <RefreshCw className="w-4 h-4 text-[#8F9BFF] shrink-0" />
+              <p className="text-sm text-white leading-snug">
+                <strong className="font-semibold">
+                  Nueva actualización disponible (v{availableUpdate.latestVersion})
+                </strong>
+                <span className="text-[#E5E7EB]/80">
+                  {' '}
+                  · Tienes v{appRuntime.installedVersion}. Actualiza la app para recibir las últimas mejoras.
+                </span>
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={availableUpdate.downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold bg-[#3535D9] hover:bg-[#2929B8] text-white rounded-xl transition-snappy whitespace-nowrap"
+              >
+                <span>Actualizar ahora</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setUpdateDismissed(true)}
+                aria-label="Ocultar aviso de actualización"
+                className="p-1.5 text-[#E5E7EB]/70 hover:text-white rounded-lg transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* LEFT NAVIGATION DRAWER (Opened by top-left "3 rayitas" button on PC & Mobile) */}
       {drawerOpen && (
         <div
@@ -1211,7 +1329,7 @@ export function ServisoftApp() {
 
               {/* Clean Navigation Sections List (No Icons) */}
               <nav aria-label="Lista de apartados" className="space-y-1">
-                {APP_SECTIONS.map((sec) => {
+                {visibleSections.map((sec) => {
                   const active = activeSection === sec.id;
                   return (
                     <button
@@ -1390,13 +1508,14 @@ export function ServisoftApp() {
                     Explora cada apartado de la plataforma
                   </h2>
                   <p className="text-base text-[#E5E7EB]/80">
-                    Accede directamente al catálogo de herramientas, servicios autorizados,
-                    licencias o descargas v1.0.0 sin salir de la aplicación.
+                    {appRuntime.isInstalledApp
+                      ? 'Accede directamente al catálogo de herramientas, servicios autorizados, licencias y tutoriales sin salir de la aplicación.'
+                      : 'Accede directamente al catálogo de herramientas, servicios autorizados, licencias o descargas v1.0.0 sin salir de la aplicación.'}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-px bg-white/10 rounded-2xl overflow-hidden border border-white/10">
-                  {APP_SECTIONS.filter((s) => s.id !== 'inicio').map((sec) => {
+                  {visibleSections.filter((s) => s.id !== 'inicio').map((sec) => {
                     const SecIcon = sec.icon;
                     return (
                       <button
@@ -2013,8 +2132,8 @@ export function ServisoftApp() {
           </section>
         )}
 
-        {/* APARTADO 6: APP BETA .1 (Strictly Minimal 2-Button Download View) */}
-        {activeSection === 'orion-beta' && (
+        {/* APARTADO 6: DESCARGAR APP (Visible solo en navegador web, oculto en apps instaladas) */}
+        {activeSection === 'orion-beta' && !appRuntime.isInstalledApp && (
           <OrionStoreBetaView
             onOpenLegalPage={(pageId) => {
               setActiveLegalPageId(pageId);
@@ -2032,13 +2151,14 @@ export function ServisoftApp() {
                   Preguntas frecuentes
                 </h1>
                 <p className="text-base text-[#E5E7EB]/80">
-                  Resolvemos las dudas habituales sobre adquisición de licencias, descargas v1.0.0,
-                  requisitos de liberación y canales de soporte.
+                  {appRuntime.isInstalledApp
+                    ? 'Resolvemos las dudas habituales sobre adquisición de licencias, requisitos de liberación y canales de soporte.'
+                    : 'Resolvemos las dudas habituales sobre adquisición de licencias, descargas v1.0.0, requisitos de liberación y canales de soporte.'}
                 </p>
               </div>
 
               <div className="divide-y divide-white/10 border-t border-b border-white/10">
-                {FAQ_ITEMS.map((item) => {
+                {visibleFaqItems.map((item) => {
                   const isOpen = openFaqId === item.id;
                   return (
                     <div key={item.id}>
@@ -2317,7 +2437,7 @@ export function ServisoftApp() {
             <div className="lg:col-span-3 space-y-3">
               <h3 className="text-sm font-bold text-white">Apartados</h3>
               <ul className="space-y-2 text-sm text-[#E5E7EB]/75">
-                {APP_SECTIONS.map((sec) => (
+                {visibleSections.map((sec) => (
                   <li key={sec.id}>
                     <button
                       type="button"
@@ -2507,7 +2627,7 @@ export function ServisoftApp() {
           authToken={authToken}
           user={user}
           isGoogleAdmin={isGoogleAdmin}
-          adminGoogleEmail={ADMIN_GOOGLE_EMAIL}
+          adminGoogleEmails={ADMIN_GOOGLE_EMAILS}
           onSignIn={handleGoogleSignIn}
           onSignOut={handleGoogleSignOut}
           catalogItems={catalogItems}
