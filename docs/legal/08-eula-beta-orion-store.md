@@ -22,7 +22,7 @@ El usuario reconoce que la compilación `v0.1.0-beta.1` corresponde a la edició
 Al instalar o utilizar la aplicación, el usuario se compromete a:
 1. No redistribuir ejecutables alterados, inyectados o reempaquetados haciéndolos pasar por versiones oficiales de SERVISOFT GSM.
 2. No utilizar la plataforma, sus herramientas ni sus servicios para vulnerar dispositivos robados, bloqueados sin consentimiento o sin autorización documental verificable del propietario legítimo.
-3. No intentar vulnerar la autenticación ni acceder sin autorización al panel administrativo reservado a `ServisoftGSM`.
+3. No intentar vulnerar la autenticación ni acceder sin autorización al panel administrativo reservado a la administración autorizada.
 
 ## 4. Terminación de la Licencia
 El incumplimiento de cualquiera de las cláusulas de este EULA faculta a SERVISOFT GSM a revocar la licencia de uso y restringir el acceso a las cuentas o servicios asociados.

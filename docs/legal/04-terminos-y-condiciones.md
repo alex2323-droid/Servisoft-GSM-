@@ -19,7 +19,7 @@ SERVISOFT GSM rechaza expresamente cualquier solicitud relacionada con dispositi
 ## 4. Cuentas de Usuario y Seguridad
 - Cualquier usuario puede crear una cuenta personal con nombre de usuario y contraseña para consultar la plataforma y gestionar sus solicitudes.
 - El usuario es responsable de custodiar la confidencialidad de sus credenciales de acceso.
-- El panel de administración y edición del catálogo está estrictamente restringido a la cuenta administradora oficial (`ServisoftGSM`).
+- El panel de administración y edición del catálogo está estrictamente restringido a la administración autorizada de la plataforma.
 
 ## 5. Uso del Asistente Técnico Hermes GSM
 El asistente **Hermes GSM** proporciona orientación informativa basada exclusivamente en el catálogo y configuración actualizados de SERVISOFT GSM. Antes de ejecutar intervenciones de hardware o firmware sobre un terminal, el técnico debe realizar respaldos preventivos y validar la compatibilidad específica del dispositivo.

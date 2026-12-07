@@ -147,7 +147,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       title: '',
       category: defaultCategory,
       description: '',
-      features: ['Servicio actualizado por ServisoftGSM', 'Soporte técnico directo'],
+      features: ['Servicio actualizado por Servisoft GSM', 'Soporte técnico directo'],
       priceLabel: 'Consultar tarifa',
       durationLabel: 'Entrega rápida',
       availability: 'available',

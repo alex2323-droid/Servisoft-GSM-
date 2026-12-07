@@ -471,7 +471,7 @@ export function ServisoftApp() {
 
   const handleSaveCatalogItem = async (item: CatalogItemRecord, _isNew: boolean) => {
     if (!authToken || !isAdminAccount) {
-      throw new Error('Debes iniciar sesión como ServisoftGSM para editar el catálogo.');
+      throw new Error('Debes iniciar sesión con permisos de administración para editar el catálogo.');
     }
 
     const res = await fetch('/api/catalog', {
@@ -522,7 +522,7 @@ export function ServisoftApp() {
 
   const handleDeleteCatalogItem = async (itemId: string) => {
     if (!authToken || !isAdminAccount) {
-      throw new Error('Debes iniciar sesión como ServisoftGSM para eliminar elementos.');
+      throw new Error('Debes iniciar sesión con permisos de administración para eliminar elementos.');
     }
 
     const res = await fetch(`/api/catalog/${encodeURIComponent(itemId)}`, {
@@ -554,7 +554,7 @@ export function ServisoftApp() {
 
   const handleSaveSiteConfig = async (updated: SiteConfigRecord) => {
     if (!authToken || !isAdminAccount) {
-      throw new Error('Debes iniciar sesión como ServisoftGSM para editar la configuración.');
+      throw new Error('Debes iniciar sesión con permisos de administración para editar la configuración.');
     }
 
     const res = await fetch('/api/site-config', {

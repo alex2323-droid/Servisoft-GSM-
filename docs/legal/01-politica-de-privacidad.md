@@ -22,7 +22,7 @@ SERVISOFT GSM aplica el principio de minimización de datos y únicamente recopi
 Los datos personales se utilizan exclusivamente para:
 - Gestionar y entregar licencias digitales, activaciones, créditos y servicios técnicos a través del **WhatsApp** y **correo electrónico** indicados por el cliente.
 - Verificar la propiedad o autorización legítima sobre los dispositivos intervenidos en servicios de liberación, desbloqueo o FRP.
-- Autenticar el acceso a cuentas de usuario y restringir el panel administrativo exclusivamente a la cuenta administradora autorizada (`ServisoftGSM`).
+- Autenticar el acceso a cuentas de usuario y restringir el panel administrativo exclusivamente al administrador autorizado.
 - Atender solicitudes de soporte técnico y cumplir obligaciones legales aplicables en la jurisdicción correspondiente.
 
 ## 4. No Venta de Datos y Ausencia de Telemetría Oculta

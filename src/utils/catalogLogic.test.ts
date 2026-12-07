@@ -222,9 +222,31 @@ test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, real 
   assert.ok(workflow.includes('electron-builder --win nsis'));
   assert.ok(workflow.includes('electron-builder --mac dmg'));
   assert.ok(workflow.includes('swiftc'));
+  assert.ok(workflow.includes('--show-sdk-path'));
+  assert.ok(workflow.includes('-parse-as-library'));
   assert.ok(workflow.includes('--latest'));
   assert.ok(workflow.includes('--prerelease=false'));
+
+  // Verify admin login username is never disclosed in AuthModal, public auth status, or legal docs
+  const authModalSrc = fs.readFileSync(path.join(root, 'src/components/AuthModal.tsx'), 'utf-8');
+  assert.equal(authModalSrc.includes('ServisoftGSM'), false, 'AuthModal must not expose admin username');
+  assert.equal(
+    authModalSrc.includes('Administrador designado'),
+    false,
+    'AuthModal must not show designated admin hint'
+  );
+  const serverSrc = fs.readFileSync(path.join(root, 'server.ts'), 'utf-8');
+  assert.equal(
+    serverSrc.includes('adminUsername: ADMIN_USERNAME'),
+    false,
+    '/api/auth/status must not expose adminUsername'
+  );
+  for (const file of expectedLegalFiles) {
+    const content = fs.readFileSync(path.join(root, 'docs/legal', file), 'utf-8');
+    assert.equal(content.includes('ServisoftGSM'), false, `Legal doc ${file} must not leak admin username`);
+  }
 });
+
 
 
 

@@ -196,7 +196,7 @@ function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFuncti
   requireAuth(req, res, () => {
     if (!req.authSession || req.authSession.role !== 'admin' || !isAdminUsername(req.authSession.username)) {
       res.status(403).json({
-        error: `Acceso restringido: solo la cuenta administradora ${ADMIN_USERNAME} puede modificar el catálogo y la configuración.`,
+        error: 'Acceso restringido: no tienes permisos de administración.',
       });
       return;
     }
@@ -311,17 +311,7 @@ async function startServer() {
   // AUTHENTICATION API (Username & Password + ServisoftGSM Admin Account)
   // =========================================================================
   app.get('/api/auth/status', (_req, res) => {
-    const users = loadUsersStore();
-    const adminEnvConfigured = getAdminEnvPassword().length > 0;
-    const adminClaimed =
-      adminEnvConfigured ||
-      users.some((u) => u.normalizedUsername === normalizeUsername(ADMIN_USERNAME));
-
-    res.json({
-      adminUsername: ADMIN_USERNAME,
-      adminClaimed,
-      adminEnvConfigured,
-    });
+    res.json({ ok: true });
   });
 
   app.post('/api/auth/register', (req, res) => {
@@ -345,18 +335,12 @@ async function startServer() {
     const users = loadUsersStore();
     const isAdminAccount = isAdminUsername(trimmedUsername);
 
-    if (isAdminAccount && getAdminEnvPassword().length > 0) {
+    if (
+      (isAdminAccount && getAdminEnvPassword().length > 0) ||
+      users.some((u) => u.normalizedUsername === normalized)
+    ) {
       res.status(409).json({
-        error: `La cuenta administradora ${ADMIN_USERNAME} ya está configurada por el servidor. Inicia sesión con tu contraseña.`,
-      });
-      return;
-    }
-
-    if (users.some((u) => u.normalizedUsername === normalized)) {
-      res.status(409).json({
-        error: isAdminAccount
-          ? `La cuenta administradora ${ADMIN_USERNAME} ya fue activada. Inicia sesión con tu contraseña.`
-          : 'Este nombre de usuario ya está registrado. Elige otro o inicia sesión.',
+        error: 'Este nombre de usuario no está disponible o ya está registrado.',
       });
       return;
     }

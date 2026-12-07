@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Lock, User, ShieldCheck, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { X, Lock, User, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { PublicUserAccount } from '../utils/authLogic';
 
 interface AuthModalProps {
@@ -7,12 +7,6 @@ interface AuthModalProps {
   onClose: () => void;
   initialMode?: 'login' | 'register';
   onAuthenticated: (token: string, account: PublicUserAccount) => void;
-}
-
-interface AuthStatusResponse {
-  adminUsername: string;
-  adminClaimed: boolean;
-  adminEnvConfigured: boolean;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -27,24 +21,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [statusInfo, setStatusInfo] = useState<AuthStatusResponse | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setMode(initialMode);
     setErrorMsg(null);
-    let cancelled = false;
-    fetch('/api/auth/status')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: AuthStatusResponse | null) => {
-        if (!cancelled && data) {
-          setStatusInfo(data);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
   }, [isOpen, initialMode]);
 
   if (!isOpen) return null;
@@ -96,12 +77,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const prefillAdminClaim = () => {
-    setMode('register');
-    setUsername(statusInfo?.adminUsername || 'ServisoftGSM');
-    setErrorMsg(null);
   };
 
   return (
@@ -172,26 +147,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        {statusInfo && !statusInfo.adminClaimed && (
-          <div className="p-3.5 rounded-xl bg-[#3535D9]/15 border border-[#3535D9]/45 text-sm text-[#E5E7EB] space-y-2">
-            <div className="flex items-center gap-2 font-semibold text-white">
-              <ShieldCheck className="w-4 h-4 text-[#7C8CFF] shrink-0" />
-              <span>Configuración inicial de administrador</span>
-            </div>
-            <p className="text-sm text-[#E5E7EB]/80 leading-relaxed">
-              La cuenta administradora <strong className="text-white">ServisoftGSM</strong> aún no
-              tiene contraseña asignada. Regístrala primero para activar el Panel Admin.
-            </p>
-            <button
-              type="button"
-              onClick={prefillAdminClaim}
-              className="text-sm font-semibold text-[#9BA7FF] hover:text-white underline cursor-pointer"
-            >
-              Activar cuenta ServisoftGSM ahora
-            </button>
-          </div>
-        )}
-
         {errorMsg && (
           <div
             role="alert"
@@ -217,7 +172,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Ej. ServisoftGSM o tu_usuario"
+                placeholder="Ingresa tu usuario"
                 className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-xl text-white placeholder:text-[#E5E7EB]/40 outline-none transition-colors"
               />
             </div>
@@ -280,10 +235,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               : 'Registrar cuenta'}
           </button>
         </form>
-
-        <p className="text-sm text-[#E5E7EB]/60 text-center">
-          Administrador designado: <span className="text-[#E5E7EB]">ServisoftGSM</span>
-        </p>
       </div>
     </div>
   );

@@ -9,7 +9,7 @@
 ## 1. Identificación del Titular
 El portal web [https://servisoft-gsm.vercel.app/](https://servisoft-gsm.vercel.app/), el repositorio público `alex2323-droid/Servisoft-GSM-` y los paquetes de software distribuidos bajo el identificador `com.servisoftgsm.app` corresponden al proyecto y marca **SERVISOFT GSM**, especializado en herramientas técnicas, software, licencias digitales y servicios profesionales para el sector de telefonía móvil GSM.
 
-Los datos fiscales, denominación social, jurisdicción aplicable y canales oficiales de contacto pueden consultarse actualizados dentro del apartado **Legal** de la propia plataforma web y son administrados exclusivamente por el administrador autorizado (`ServisoftGSM`).
+Los datos fiscales, denominación social, jurisdicción aplicable y canales oficiales de contacto pueden consultarse actualizados dentro del apartado **Legal** de la propia plataforma web y son administrados exclusivamente por el administrador autorizado.
 
 ## 2. Objeto del Portal y Aplicaciones
 SERVISOFT GSM pone a disposición de técnicos de telefonía móvil, laboratorios de reparación y propietarios legítimos de dispositivos:
