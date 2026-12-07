@@ -1,15 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Send, X, RotateCcw, AlertCircle, ArrowUpRight } from 'lucide-react';
-import {
-  CatalogItemRecord,
-  INITIAL_CATALOG_ITEMS,
-  INITIAL_SITE_CONFIG,
-  SiteConfigRecord,
-} from '../utils/catalogLogic';
-import {
-  HermesChatMessage,
-  generateHermesCatalogReply,
-} from '../utils/hermesKnowledge';
+import { Send, X, RotateCcw, AlertCircle, ArrowUpRight, RefreshCw } from 'lucide-react';
+import { HermesChatMessage } from '../utils/hermesKnowledge';
 
 interface HermesGsmChatProps {
   isOpen: boolean;
@@ -17,16 +8,22 @@ interface HermesGsmChatProps {
   onClose: () => void;
   servicesCount: number;
   totalCatalogCount: number;
-  catalogItems?: CatalogItemRecord[];
-  siteConfig?: SiteConfigRecord;
+  activeSection?: string;
+  isSignedIn?: boolean;
+  accountName?: string;
 }
 
 const SUGGESTED_QUESTIONS = [
-  '¿Qué licencias y créditos manejan (UnlockTool, TSM, Knox Wizard, Shell, Fenix)?',
-  '¿Qué operadoras extranjeras desbloquean para iPhone?',
-  '¿Cómo funcionan las asesorías técnicas GSM y servicios remotos?',
-  '¿Cómo recibo mi licencia o servicio por WhatsApp y correo?',
+  '¿Cómo solicito un servicio o licencia y veo mis pedidos?',
+  '¿Qué licencias y recargas de créditos tienen disponibles?',
+  '¿Cómo descargo e instalo la app en mi celular o PC?',
+  'Necesito ayuda con mi cuenta o una asesoría técnica GSM',
 ];
+
+const INITIAL_GREETING: HermesChatMessage = {
+  role: 'model',
+  text: '¡Hola! Soy **Hermes GSM**, tu asistente de atención al cliente y soporte de Servisoft GSM. Pregúntame cualquier cosa: dudas sobre la página, tus pedidos, servicios, licencias, temas técnicos o cualquier consulta general.',
+};
 
 const HermesEmblem: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
   <svg
@@ -101,6 +98,17 @@ const renderFormattedMessage = (text: string): React.ReactNode => {
             </div>
           );
         }
+        const numberedMatch = trimmed.match(/^(\d+\.)\s+(.*)$/);
+        if (numberedMatch) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-0.5">
+              <span className="text-[#8F9BFF] font-semibold shrink-0 tabular-nums">
+                {numberedMatch[1]}
+              </span>
+              <span className="flex-1">{renderInlineFormatting(numberedMatch[2])}</span>
+            </div>
+          );
+        }
         return <p key={idx}>{renderInlineFormatting(trimmed)}</p>;
       })}
     </div>
@@ -113,35 +121,36 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
   onClose,
   servicesCount,
   totalCatalogCount,
-  catalogItems = INITIAL_CATALOG_ITEMS,
-  siteConfig = INITIAL_SITE_CONFIG,
+  activeSection,
+  isSignedIn = false,
+  accountName,
 }) => {
-  const [messages, setMessages] = useState<HermesChatMessage[]>([
-    {
-      role: 'model',
-      text: 'Soy **Hermes GSM**, tu especialista técnico de Servisoft GSM. Consúltame sobre cualquier servicio, licencia, tarifa o entrega por WhatsApp y correo.',
-    },
-  ]);
+  const [messages, setMessages] = useState<HermesChatMessage[]>([INITIAL_GREETING]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, isLoading, isOpen]);
+  }, [messages, isLoading, isOpen, errorMsg]);
 
-  const sendMessage = async (textToSend: string) => {
+  const sendMessage = async (textToSend: string, isRetry = false) => {
     const trimmed = textToSend.trim();
     if (!trimmed || isLoading) return;
 
     setErrorMsg(null);
-    const priorHistory = messages.slice(-10);
-    const userMessage: HermesChatMessage = { role: 'user', text: trimmed };
-    setMessages((prev) => [...prev, userMessage]);
-    setInputValue('');
+    setLastFailedPrompt(null);
+
+    const priorHistory = isRetry ? messages.slice(0, -1).slice(-14) : messages.slice(-14);
+    if (!isRetry) {
+      const userMessage: HermesChatMessage = { role: 'user', text: trimmed };
+      setMessages((prev) => [...prev, userMessage]);
+      setInputValue('');
+    }
     setIsLoading(true);
 
     try {
@@ -151,6 +160,11 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
         body: JSON.stringify({
           message: trimmed,
           history: priorHistory,
+          userContext: {
+            activeSection,
+            isSignedIn,
+            accountName,
+          },
         }),
       });
       const contentType = res.headers.get('content-type') || '';
@@ -163,12 +177,20 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
         return;
       }
 
-      // Fallback directly to live local catalog knowledge so Hermes GSM always answers
-      const localReply = generateHermesCatalogReply(trimmed, catalogItems, siteConfig);
-      setMessages((prev) => [...prev, { role: 'model', text: localReply }]);
+      const rawErr =
+        typeof data.error === 'string' && data.error.trim()
+          ? data.error.trim()
+          : 'No pudimos obtener respuesta de Hermes GSM en este momento. Intenta nuevamente en unos segundos.';
+      const safeErr = /gemini|api_key|\bapi\b/i.test(rawErr)
+        ? 'No pudimos obtener respuesta de Hermes GSM en este momento. Intenta nuevamente en unos segundos o escríbenos desde Contacto.'
+        : rawErr;
+      setErrorMsg(safeErr);
+      setLastFailedPrompt(trimmed);
     } catch {
-      const localReply = generateHermesCatalogReply(trimmed, catalogItems, siteConfig);
-      setMessages((prev) => [...prev, { role: 'model', text: localReply }]);
+      setErrorMsg(
+        'No se pudo establecer conexión con Hermes GSM. Verifica tu conexión a internet e intenta nuevamente.'
+      );
+      setLastFailedPrompt(trimmed);
     } finally {
       setIsLoading(false);
     }
@@ -181,10 +203,11 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
 
   const handleReset = () => {
     setErrorMsg(null);
+    setLastFailedPrompt(null);
     setMessages([
       {
         role: 'model',
-        text: 'Conversación reiniciada. Tengo mi conocimiento sincronizado con el catálogo actual de Servisoft GSM. ¿En qué te ayudo?',
+        text: 'Conversación reiniciada. Estoy listo para ayudarte con cualquier pregunta, soporte de la página o atención al cliente. ¿Qué necesitas hoy?',
       },
     ]);
   };
@@ -223,7 +246,7 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
                   Hermes GSM
                 </h2>
                 <p className="text-sm text-[#C7D0FF]/75 truncate tabular-nums">
-                  {servicesCount} servicios · {totalCatalogCount} fichas sincronizadas
+                  Atención al cliente · {servicesCount} servicios · {totalCatalogCount} fichas
                 </p>
               </div>
             </div>
@@ -270,7 +293,7 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
             {isLoading && (
               <div className="flex justify-start">
                 <div className="rounded-2xl rounded-bl-sm px-4 py-3 text-sm bg-[#121636] text-[#C7D0FF]/85 border border-white/10">
-                  Consultando el catálogo actualizado de Servisoft GSM...
+                  Hermes GSM está escribiendo...
                 </div>
               </div>
             )}
@@ -278,16 +301,29 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
             {errorMsg && (
               <div
                 role="alert"
-                className="p-3.5 rounded-xl bg-red-950/60 border border-red-500/40 flex items-start gap-2.5 text-sm text-red-200"
+                className="p-3.5 rounded-xl bg-red-950/60 border border-red-500/40 space-y-2.5 text-sm text-red-200"
               >
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <span>{errorMsg}</span>
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <span>{errorMsg}</span>
+                </div>
+                {lastFailedPrompt && (
+                  <button
+                    type="button"
+                    onClick={() => void sendMessage(lastFailedPrompt, true)}
+                    disabled={isLoading}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Reintentar envío
+                  </button>
+                )}
               </div>
             )}
 
             {messages.length <= 1 && !isLoading && (
               <div className="pt-2 space-y-2.5">
-                <p className="text-sm text-[#E5E7EB]/60">Consultas rápidas</p>
+                <p className="text-sm text-[#E5E7EB]/60">Sugerencias de atención al cliente</p>
                 <div className="divide-y divide-white/8 border-y border-white/10">
                   {SUGGESTED_QUESTIONS.map((q) => (
                     <button
@@ -311,7 +347,7 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
             className="p-3.5 bg-[#0E112C] border-t border-white/10 shrink-0"
           >
             <label htmlFor="hermes-chat-input" className="sr-only">
-              Escribe tu pregunta para Hermes GSM
+              Escribe cualquier pregunta para Hermes GSM
             </label>
             <div className="flex items-center gap-2 bg-[#080914] border border-white/14 focus-within:border-[#3535D9] rounded-xl p-1.5 transition-colors">
               <input
@@ -319,7 +355,7 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Escribe tu consulta sobre servicios o licencias..."
+                placeholder="Pregúntame lo que necesites..."
                 disabled={isLoading}
                 className="flex-1 px-2.5 py-1.5 text-sm bg-transparent text-white placeholder:text-[#E5E7EB]/45 outline-none"
               />

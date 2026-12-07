@@ -385,19 +385,25 @@ test('createApiApp handles health, user registration/login, catalog, and clean A
     assert.equal(coldLoginJson.user.username, 'cliente_directo');
     assert.equal(coldLoginJson.user.role, 'user');
 
-    // Hermes GSM chat endpoint must always return HTTP 200 with accurate catalog answers
+    // Hermes GSM chat endpoint must never return predetermined catalog dumps or mention Gemini/API
     const hermesRes = await fetch(`${baseUrl}/api/hermes/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        message: '¿Qué licencias y créditos manejan (UnlockTool, TSM, Knox Wizard, Shell, Fenix)?',
+        message: 'Hola, ¿cómo estás?',
         history: [],
+        userContext: { activeSection: 'inicio', isSignedIn: false },
       }),
     });
-    assert.equal(hermesRes.status, 200);
-    const hermesJson = (await hermesRes.json()) as { reply: string };
-    assert.ok(hermesJson.reply.includes('UnlockTool'));
-    assert.equal(/gemini|api_key/i.test(hermesJson.reply), false);
+    const hermesJson = (await hermesRes.json()) as { reply?: string; error?: string };
+    if (hermesRes.status === 200) {
+      assert.ok(typeof hermesJson.reply === 'string' && hermesJson.reply.length > 0);
+      assert.equal(/gemini|api_key|\[Denominación Social Editable\]/i.test(hermesJson.reply), false);
+    } else {
+      assert.equal(hermesRes.status, 503);
+      assert.ok(typeof hermesJson.error === 'string' && hermesJson.error.length > 0);
+      assert.equal(/gemini|api/i.test(hermesJson.error), false);
+    }
 
     const catalogRes = await fetch(`${baseUrl}/api/catalog`);
     assert.equal(catalogRes.status, 200);

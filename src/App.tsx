@@ -2187,8 +2187,9 @@ export function ServisoftApp() {
         onClose={() => setIsHermesOpen(false)}
         servicesCount={filteredServices.length}
         totalCatalogCount={catalogItems.length}
-        catalogItems={catalogItems}
-        siteConfig={siteConfig}
+        activeSection={activeSection}
+        isSignedIn={Boolean(account || user)}
+        accountName={account?.username || user?.displayName || undefined}
       />
 
       {/* Username & Password Auth Modal */}

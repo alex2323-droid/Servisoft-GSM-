@@ -27,8 +27,8 @@ import {
   sanitizeCatalogPayload,
 } from '../utils/catalogLogic.ts';
 import {
+  HermesUserContext,
   buildHermesSystemInstruction,
-  generateHermesCatalogReply,
   sanitizeChatHistory,
 } from '../utils/hermesKnowledge.ts';
 import {
@@ -208,15 +208,28 @@ function extractBearerToken(req: Request): string | null {
   return authHeader.slice(7).trim() || null;
 }
 
-function getAiClient(): GoogleGenAI {
+function resolveAiServerKey(): string {
+  return (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENAI_API_KEY ||
+    ''
+  ).trim();
+}
+
+function getAiClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
+    apiKey,
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',
       },
     },
   });
+}
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export function createApiApp(rootDir: string = process.cwd()): Express {
@@ -403,7 +416,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
       service: 'Servisoft GSM Server',
       version: '1.0.0',
       website: 'https://servisoft-gsm.vercel.app/',
-      hermesReady: true,
+      hermesReady: Boolean(resolveAiServerKey()),
     });
   });
 
@@ -807,7 +820,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
   });
 
   // =========================================================================
-  // HERMES GSM CHATBOT ENDPOINT (Live Self-Updating Service Knowledge)
+  // HERMES GSM CHATBOT ENDPOINT (Live Open-Ended & Customer Service AI)
   // =========================================================================
   app.post('/api/hermes/chat', async (req, res) => {
     const rawMessage = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
@@ -816,33 +829,40 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
       return;
     }
 
-    const store = loadCatalogStore();
-    const sendCatalogReply = (replyText: string) => {
-      res.json({
-        reply: replyText,
-        knowledgeUpdatedAt: store.updatedAt,
-        servicesCount: store.catalogItems.filter((i) => i.itemType === 'service').length,
-        totalCatalogItems: store.catalogItems.length,
+    const aiKey = resolveAiServerKey();
+    if (!aiKey) {
+      console.error('Hermes GSM chat unavailable: server key is not configured in environment.');
+      res.status(503).json({
+        error:
+          'El asistente inteligente de Hermes GSM está temporalmente fuera de servicio en este servidor. Inténtalo nuevamente más tarde o escríbenos desde el apartado de Contacto.',
       });
-    };
-
-    const hasCloudModelKey = Boolean((process.env.GEMINI_API_KEY || '').trim());
-    if (!hasCloudModelKey) {
-      const localReply = generateHermesCatalogReply(
-        rawMessage,
-        store.catalogItems,
-        store.siteConfig
-      );
-      sendCatalogReply(localReply);
       return;
     }
+
+    const store = loadCatalogStore();
+    const rawUserContext =
+      req.body?.userContext && typeof req.body.userContext === 'object'
+        ? (req.body.userContext as Record<string, unknown>)
+        : {};
+    const userContext: HermesUserContext = {
+      activeSection:
+        typeof rawUserContext.activeSection === 'string'
+          ? rawUserContext.activeSection.trim().slice(0, 60)
+          : undefined,
+      isSignedIn: Boolean(rawUserContext.isSignedIn),
+      accountName:
+        typeof rawUserContext.accountName === 'string'
+          ? rawUserContext.accountName.trim().slice(0, 80)
+          : undefined,
+    };
 
     try {
       const systemInstruction = buildHermesSystemInstruction(
         store.catalogItems,
-        store.siteConfig
+        store.siteConfig,
+        userContext
       );
-      const history = sanitizeChatHistory(req.body?.history, 12);
+      const history = sanitizeChatHistory(req.body?.history, 16);
 
       const contents = [
         ...history.map((turn) => ({
@@ -855,44 +875,68 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
         },
       ];
 
-      const ai = getAiClient();
-      const attemptGenerate = async (model: string, useThinking: boolean) =>
-        ai.models.generateContent({
-          model,
-          contents,
-          config: useThinking
-            ? {
-                systemInstruction,
-                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-              }
-            : { systemInstruction },
-        });
+      const ai = getAiClient(aiKey);
+      const attempts: Array<{ model: string; useThinking: boolean; backoffMs: number }> = [
+        { model: 'gemini-4-hydrogen', useThinking: true, backoffMs: 0 },
+        { model: 'gemini-4-hydrogen', useThinking: false, backoffMs: 350 },
+        { model: 'gemini-3.1-flash-lite', useThinking: false, backoffMs: 700 },
+      ];
 
-      let response;
-      try {
-        response = await attemptGenerate('gemini-4-hydrogen', true);
-      } catch {
+      let lastErr: unknown = null;
+      let reply = '';
+
+      for (const attempt of attempts) {
+        if (attempt.backoffMs > 0) {
+          await delayMs(attempt.backoffMs);
+        }
         try {
-          response = await attemptGenerate('gemini-4-hydrogen', false);
-        } catch {
-          response = await attemptGenerate('gemini-3.1-flash-lite', false);
+          const response = await ai.models.generateContent({
+            model: attempt.model,
+            contents,
+            config: attempt.useThinking
+              ? {
+                  systemInstruction,
+                  thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                }
+              : { systemInstruction },
+          });
+          const candidateText = (response.text || '').trim();
+          if (candidateText) {
+            reply = candidateText;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+          console.error(
+            `Hermes GSM attempt failed (${attempt.model}):`,
+            err instanceof Error ? err.message : err
+          );
         }
       }
 
-      const reply = (response.text || '').trim();
       if (!reply) {
-        sendCatalogReply(
-          generateHermesCatalogReply(rawMessage, store.catalogItems, store.siteConfig)
-        );
+        const errMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || '');
+        const isQuota = /429|RESOURCE_EXHAUSTED|quota/i.test(errMsg);
+        res.status(isQuota ? 429 : 503).json({
+          error: isQuota
+            ? 'Hermes GSM está recibiendo muchas consultas en este momento. Espera unos segundos y vuelve a intentarlo.'
+            : 'No pudimos conectar con Hermes GSM en este instante. Por favor, reintenta en unos segundos o escríbenos en el apartado de Contacto.',
+        });
         return;
       }
 
-      sendCatalogReply(reply);
-    } catch {
-      // Automatically answer using the live catalog knowledge engine without exposing errors
-      sendCatalogReply(
-        generateHermesCatalogReply(rawMessage, store.catalogItems, store.siteConfig)
-      );
+      res.json({
+        reply,
+        knowledgeUpdatedAt: store.updatedAt,
+        servicesCount: store.catalogItems.filter((i) => i.itemType === 'service').length,
+        totalCatalogItems: store.catalogItems.length,
+      });
+    } catch (err) {
+      console.error('Hermes GSM chat unexpected error:', err instanceof Error ? err.message : err);
+      res.status(503).json({
+        error:
+          'No pudimos procesar tu mensaje en este momento. Por favor, reintenta en unos segundos o contáctanos desde el apartado de Contacto.',
+      });
     }
   });
 
