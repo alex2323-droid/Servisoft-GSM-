@@ -208,7 +208,7 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
                 Número de WhatsApp (con código de país) *
               </label>
               <div className="relative">
-                <MessageCircle className="w-4 h-4 text-[#E5E7EB]/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <MessageCircle className="w-4 h-4 text-[#9BA7FF]/80 pointer-events-none z-10 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   id="order-whatsapp"
                   name="customerWhatsApp"
@@ -230,7 +230,7 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
                 Correo electrónico de entrega *
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-[#E5E7EB]/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Mail className="w-4 h-4 text-[#9BA7FF]/80 pointer-events-none z-10 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   id="order-email"
                   name="customerEmail"
@@ -254,7 +254,7 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
                   : 'Modelo de equipo o detalle técnico (opcional)'}
               </label>
               <div className="relative">
-                <Smartphone className="w-4 h-4 text-[#E5E7EB]/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Smartphone className="w-4 h-4 text-[#9BA7FF]/80 pointer-events-none z-10 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   id="order-device"
                   name="deviceOrSerial"

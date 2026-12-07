@@ -54,10 +54,24 @@ interface AuthenticatedRequest extends Request {
   authSession?: SessionTokenPayload;
 }
 
-const SESSION_SECRET =
-  process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
-    ? process.env.SESSION_SECRET.trim()
-    : crypto.randomBytes(32).toString('hex');
+function resolveSessionSecret(): string {
+  const explicit = (process.env.SESSION_SECRET || '').trim();
+  if (explicit.length >= 16) {
+    return explicit;
+  }
+  const stableSeed =
+    (process.env.GEMINI_API_KEY || '').trim() ||
+    (process.env.ADMIN_SERVISOFTGSM_PASSWORD || '').trim();
+  if (stableSeed) {
+    return crypto
+      .createHmac('sha256', stableSeed)
+      .update('servisoft-gsm-session-secret-v1')
+      .digest('hex');
+  }
+  return crypto.randomBytes(32).toString('hex');
+}
+
+const SESSION_SECRET = resolveSessionSecret();
 
 const ORION_STORE_APPS_MANIFEST = [
   {
@@ -1013,6 +1027,13 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
   // Always return JSON for unmatched /api/* endpoints
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Ruta de API no encontrada.' });
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled API error:', err instanceof Error ? err.message : err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Error interno en el servidor de Servisoft GSM.' });
+    }
   });
 
   return app;

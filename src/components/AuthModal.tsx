@@ -170,7 +170,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               Usuario
             </label>
             <div className="relative">
-              <User className="w-4 h-4 text-[#E5E7EB]/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <User className="w-4 h-4 text-[#9BA7FF]/80 pointer-events-none z-10 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 id="auth-username"
                 name="username"
@@ -190,7 +190,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               Contraseña
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-[#E5E7EB]/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-[#9BA7FF]/80 pointer-events-none z-10 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 id="auth-password"
                 name="password"
@@ -214,7 +214,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 Confirmar contraseña
               </label>
               <div className="relative">
-                <CheckCircle2 className="w-4 h-4 text-[#E5E7EB]/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <CheckCircle2 className="w-4 h-4 text-[#9BA7FF]/80 pointer-events-none z-10 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   id="auth-confirm-password"
                   name="confirmPassword"
