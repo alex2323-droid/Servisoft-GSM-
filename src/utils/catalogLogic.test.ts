@@ -272,8 +272,9 @@ test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, real 
   }
 
   // Verify Vercel serverless deployment files exist and route /api/* cleanly
-  assert.ok(fs.existsSync(path.join(root, 'api/index.cjs')), 'Missing Vercel entry api/index.cjs');
+  assert.ok(fs.existsSync(path.join(root, 'api/index.js')), 'Missing Vercel entry api/index.js');
   assert.equal(fs.existsSync(path.join(root, 'api/index.ts')), false, 'Legacy api/index.ts must be removed');
+  assert.equal(fs.existsSync(path.join(root, 'api/index.cjs')), false, 'Legacy api/index.cjs must be removed');
   const vercelConfig = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf-8'));
   assert.ok(
     Array.isArray(vercelConfig.rewrites) &&

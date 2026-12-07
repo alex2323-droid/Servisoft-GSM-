@@ -1,49 +1,14 @@
-var __create = Object.create;
-var __defProp = Object.defineProperty;
-var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-var __getOwnPropNames = Object.getOwnPropertyNames;
-var __getProtoOf = Object.getPrototypeOf;
-var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
-};
-var __copyProps = (to, from, except, desc) => {
-  if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
-  }
-  return to;
-};
-var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
-  // If the importer is in node compatibility mode or this is not an ESM
-  // file that has been converted to a CommonJS file using a Babel-
-  // compatible transform (i.e. "__esModule" has not been set), then set
-  // "default" to the CommonJS "module.exports" for node compatibility.
-  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
-  mod
-));
-var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
-
-// src/server/vercelEntry.ts
-var vercelEntry_exports = {};
-__export(vercelEntry_exports, {
-  default: () => handler
-});
-module.exports = __toCommonJS(vercelEntry_exports);
-
 // src/server/createApiApp.ts
-var import_crypto2 = __toESM(require("crypto"), 1);
-var import_dotenv = __toESM(require("dotenv"), 1);
-var import_express = __toESM(require("express"), 1);
-var import_fs = __toESM(require("fs"), 1);
-var import_os = __toESM(require("os"), 1);
-var import_path = __toESM(require("path"), 1);
-var import_genai = require("@google/genai");
+import crypto2 from "crypto";
+import dotenv from "dotenv";
+import express from "express";
+import fs from "fs";
+import os from "os";
+import path from "path";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 
 // src/utils/authLogic.ts
-var import_crypto = __toESM(require("crypto"), 1);
+import crypto from "crypto";
 var ADMIN_USERNAME = "ServisoftGSM";
 var USERNAME_REGEX = /^[a-zA-Z0-9_.-]{3,32}$/;
 var MIN_PASSWORD_LENGTH = 8;
@@ -86,16 +51,16 @@ function validatePassword(password) {
   return { valid: true };
 }
 function hashPassword(password) {
-  const salt = import_crypto.default.randomBytes(16).toString("hex");
-  const hash = import_crypto.default.scryptSync(password, salt, 64).toString("hex");
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
   return { salt, hash };
 }
 function verifyPassword(password, salt, expectedHash) {
   try {
-    const derived = import_crypto.default.scryptSync(password, salt, 64);
+    const derived = crypto.scryptSync(password, salt, 64);
     const expectedBuf = Buffer.from(expectedHash, "hex");
     if (derived.length !== expectedBuf.length) return false;
-    return import_crypto.default.timingSafeEqual(derived, expectedBuf);
+    return crypto.timingSafeEqual(derived, expectedBuf);
   } catch {
     return false;
   }
@@ -106,7 +71,7 @@ function signSessionToken(payload, secret, ttlSeconds = 60 * 60 * 12) {
     exp: Math.floor(Date.now() / 1e3) + ttlSeconds
   };
   const encodedPayload = Buffer.from(JSON.stringify(fullPayload), "utf-8").toString("base64url");
-  const signature = import_crypto.default.createHmac("sha256", secret).update(encodedPayload).digest("base64url");
+  const signature = crypto.createHmac("sha256", secret).update(encodedPayload).digest("base64url");
   return `${encodedPayload}.${signature}`;
 }
 function verifySessionToken(token, secret) {
@@ -115,10 +80,10 @@ function verifySessionToken(token, secret) {
   if (parts.length !== 2) return null;
   const [encodedPayload, signature] = parts;
   if (!encodedPayload || !signature) return null;
-  const expectedSig = import_crypto.default.createHmac("sha256", secret).update(encodedPayload).digest("base64url");
+  const expectedSig = crypto.createHmac("sha256", secret).update(encodedPayload).digest("base64url");
   const sigBuf = Buffer.from(signature);
   const expectedBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expectedBuf.length || !import_crypto.default.timingSafeEqual(sigBuf, expectedBuf)) {
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
     return null;
   }
   try {
@@ -1123,7 +1088,7 @@ function validateServiceOrderInput(input) {
 }
 
 // src/server/createApiApp.ts
-import_dotenv.default.config();
+dotenv.config();
 function resolveSessionSecret() {
   const explicit = (process.env.SESSION_SECRET || "").trim();
   if (explicit.length >= 16) {
@@ -1131,9 +1096,9 @@ function resolveSessionSecret() {
   }
   const stableSeed = (process.env.GEMINI_API_KEY || "").trim() || (process.env.ADMIN_SERVISOFTGSM_PASSWORD || "").trim();
   if (stableSeed) {
-    return import_crypto2.default.createHmac("sha256", stableSeed).update("servisoft-gsm-session-secret-v1").digest("hex");
+    return crypto2.createHmac("sha256", stableSeed).update("servisoft-gsm-session-secret-v1").digest("hex");
   }
-  return import_crypto2.default.randomBytes(32).toString("hex");
+  return crypto2.randomBytes(32).toString("hex");
 }
 var SESSION_SECRET = resolveSessionSecret();
 var ORION_STORE_APPS_MANIFEST = [
@@ -1202,12 +1167,12 @@ var ORION_STORE_APPS_MANIFEST = [
 var GITHUB_RELEASE_DOWNLOAD_BASE = "https://github.com/alex2323-droid/Servisoft-GSM-/releases/download/v1.0.0";
 function isDirWritable(dirPath) {
   try {
-    if (!import_fs.default.existsSync(dirPath)) {
-      import_fs.default.mkdirSync(dirPath, { recursive: true });
+    if (!fs.existsSync(dirPath)) {
+      fs.mkdirSync(dirPath, { recursive: true });
     }
-    const probePath = import_path.default.join(dirPath, `.probe-${process.pid}-${Date.now()}`);
-    import_fs.default.writeFileSync(probePath, "ok", "utf-8");
-    import_fs.default.unlinkSync(probePath);
+    const probePath = path.join(dirPath, `.probe-${process.pid}-${Date.now()}`);
+    fs.writeFileSync(probePath, "ok", "utf-8");
+    fs.unlinkSync(probePath);
     return true;
   } catch {
     return false;
@@ -1218,20 +1183,20 @@ function resolveWritableDataDir(rootDir) {
     process.env.VERCEL || process.env.VERCEL_ENV || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.LAMBDA_TASK_ROOT
   );
   if (!isServerless) {
-    const localDataDir = import_path.default.resolve(rootDir, "data");
+    const localDataDir = path.resolve(rootDir, "data");
     if (isDirWritable(localDataDir)) {
       return localDataDir;
     }
   }
-  return import_path.default.join(import_os.default.tmpdir(), "servisoft-gsm-data");
+  return path.join(os.tmpdir(), "servisoft-gsm-data");
 }
 function getAdminEnvPassword() {
   return (process.env.ADMIN_SERVISOFTGSM_PASSWORD || "").trim();
 }
 function verifyTimingSafeString(input, expected) {
-  const inputHash = import_crypto2.default.createHash("sha256").update(input, "utf-8").digest();
-  const expectedHash = import_crypto2.default.createHash("sha256").update(expected, "utf-8").digest();
-  return import_crypto2.default.timingSafeEqual(inputHash, expectedHash);
+  const inputHash = crypto2.createHash("sha256").update(input, "utf-8").digest();
+  const expectedHash = crypto2.createHash("sha256").update(expected, "utf-8").digest();
+  return crypto2.timingSafeEqual(inputHash, expectedHash);
 }
 function toPublicUser(record) {
   return {
@@ -1248,7 +1213,7 @@ function extractBearerToken(req) {
   return authHeader.slice(7).trim() || null;
 }
 function getAiClient() {
-  return new import_genai.GoogleGenAI({
+  return new GoogleGenAI({
     apiKey: process.env.GEMINI_API_KEY,
     httpOptions: {
       headers: {
@@ -1258,18 +1223,18 @@ function getAiClient() {
   });
 }
 function createApiApp(rootDir = process.cwd()) {
-  const app2 = (0, import_express.default)();
+  const app2 = express();
   const dataDir = resolveWritableDataDir(rootDir);
-  const usersStorePath = import_path.default.resolve(dataDir, "users-store.json");
-  const catalogStorePath = import_path.default.resolve(dataDir, "catalog-store.json");
-  const ordersStorePath = import_path.default.resolve(dataDir, "orders-store.json");
+  const usersStorePath = path.resolve(dataDir, "users-store.json");
+  const catalogStorePath = path.resolve(dataDir, "catalog-store.json");
+  const ordersStorePath = path.resolve(dataDir, "orders-store.json");
   let usersMemoryCache = null;
   let catalogMemoryCache = null;
   let ordersMemoryCache = null;
   const ensureDataDirSafe = () => {
     try {
-      if (!import_fs.default.existsSync(dataDir)) {
-        import_fs.default.mkdirSync(dataDir, { recursive: true });
+      if (!fs.existsSync(dataDir)) {
+        fs.mkdirSync(dataDir, { recursive: true });
       }
       return true;
     } catch {
@@ -1279,8 +1244,8 @@ function createApiApp(rootDir = process.cwd()) {
   const loadUsersStore = () => {
     if (usersMemoryCache) return usersMemoryCache;
     try {
-      if (import_fs.default.existsSync(usersStorePath)) {
-        const raw = import_fs.default.readFileSync(usersStorePath, "utf-8");
+      if (fs.existsSync(usersStorePath)) {
+        const raw = fs.readFileSync(usersStorePath, "utf-8");
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           usersMemoryCache = parsed;
@@ -1296,7 +1261,7 @@ function createApiApp(rootDir = process.cwd()) {
     usersMemoryCache = users;
     try {
       if (ensureDataDirSafe()) {
-        import_fs.default.writeFileSync(usersStorePath, JSON.stringify(users, null, 2), "utf-8");
+        fs.writeFileSync(usersStorePath, JSON.stringify(users, null, 2), "utf-8");
       }
     } catch {
     }
@@ -1304,8 +1269,8 @@ function createApiApp(rootDir = process.cwd()) {
   const loadCatalogStore = () => {
     if (catalogMemoryCache) return catalogMemoryCache;
     try {
-      if (import_fs.default.existsSync(catalogStorePath)) {
-        const raw = import_fs.default.readFileSync(catalogStorePath, "utf-8");
+      if (fs.existsSync(catalogStorePath)) {
+        const raw = fs.readFileSync(catalogStorePath, "utf-8");
         const parsed = JSON.parse(raw);
         catalogMemoryCache = {
           catalogItems: Array.isArray(parsed.catalogItems) ? parsed.catalogItems : INITIAL_CATALOG_ITEMS,
@@ -1324,7 +1289,7 @@ function createApiApp(rootDir = process.cwd()) {
     catalogMemoryCache = initial;
     try {
       if (ensureDataDirSafe()) {
-        import_fs.default.writeFileSync(catalogStorePath, JSON.stringify(initial, null, 2), "utf-8");
+        fs.writeFileSync(catalogStorePath, JSON.stringify(initial, null, 2), "utf-8");
       }
     } catch {
     }
@@ -1334,7 +1299,7 @@ function createApiApp(rootDir = process.cwd()) {
     catalogMemoryCache = data;
     try {
       if (ensureDataDirSafe()) {
-        import_fs.default.writeFileSync(catalogStorePath, JSON.stringify(data, null, 2), "utf-8");
+        fs.writeFileSync(catalogStorePath, JSON.stringify(data, null, 2), "utf-8");
       }
     } catch {
     }
@@ -1342,8 +1307,8 @@ function createApiApp(rootDir = process.cwd()) {
   const loadOrdersStore = () => {
     if (ordersMemoryCache) return ordersMemoryCache;
     try {
-      if (import_fs.default.existsSync(ordersStorePath)) {
-        const raw = import_fs.default.readFileSync(ordersStorePath, "utf-8");
+      if (fs.existsSync(ordersStorePath)) {
+        const raw = fs.readFileSync(ordersStorePath, "utf-8");
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           ordersMemoryCache = parsed;
@@ -1359,7 +1324,7 @@ function createApiApp(rootDir = process.cwd()) {
     ordersMemoryCache = orders;
     try {
       if (ensureDataDirSafe()) {
-        import_fs.default.writeFileSync(ordersStorePath, JSON.stringify(orders, null, 2), "utf-8");
+        fs.writeFileSync(ordersStorePath, JSON.stringify(orders, null, 2), "utf-8");
       }
     } catch {
     }
@@ -1390,7 +1355,7 @@ function createApiApp(rootDir = process.cwd()) {
     });
   };
   app2.disable("x-powered-by");
-  app2.use(import_express.default.json({ limit: "512kb" }));
+  app2.use(express.json({ limit: "512kb" }));
   app2.use((err, _req, res, next) => {
     if (err && typeof err === "object" && "status" in err && err.status === 400) {
       res.status(400).json({ error: "Formato JSON inv\xE1lido en la solicitud." });
@@ -1435,7 +1400,7 @@ function createApiApp(rootDir = process.cwd()) {
     }
     const { salt, hash } = hashPassword(rawPassword);
     const newRecord = {
-      id: `usr_${import_crypto2.default.randomBytes(8).toString("hex")}`,
+      id: `usr_${crypto2.randomBytes(8).toString("hex")}`,
       username: isAdminAccount ? ADMIN_USERNAME : trimmedUsername,
       normalizedUsername: normalized,
       role: isAdminAccount ? "admin" : "user",
@@ -1597,10 +1562,10 @@ function createApiApp(rootDir = process.cwd()) {
     const token = extractBearerToken(req);
     const verifiedSession = token ? verifySessionToken(token, SESSION_SECRET) : null;
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-    const randomCode = import_crypto2.default.randomBytes(3).toString("hex").toUpperCase();
+    const randomCode = crypto2.randomBytes(3).toString("hex").toUpperCase();
     const reference = `SG-${(/* @__PURE__ */ new Date()).getFullYear()}-${randomCode}`;
     const newOrder = {
-      id: `ord_${import_crypto2.default.randomBytes(8).toString("hex")}`,
+      id: `ord_${crypto2.randomBytes(8).toString("hex")}`,
       reference,
       itemId: validation.sanitized.itemId,
       itemTitle: validation.sanitized.itemTitle,
@@ -1692,7 +1657,7 @@ function createApiApp(rootDir = process.cwd()) {
         contents,
         config: useThinking ? {
           systemInstruction,
-          thinkingConfig: { thinkingLevel: import_genai.ThinkingLevel.LOW }
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }
         } : { systemInstruction }
       });
       let response;
@@ -1791,9 +1756,9 @@ function createApiApp(rootDir = process.cwd()) {
       res.status(404).json({ error: "Archivo nativo no encontrado" });
       return;
     }
-    const resolvedRoot = import_path.default.resolve(rootDir);
-    const fullPath = import_path.default.resolve(resolvedRoot, entry.relPath);
-    if (!fullPath.startsWith(resolvedRoot + import_path.default.sep) || !import_fs.default.existsSync(fullPath)) {
+    const resolvedRoot = path.resolve(rootDir);
+    const fullPath = path.resolve(resolvedRoot, entry.relPath);
+    if (!fullPath.startsWith(resolvedRoot + path.sep) || !fs.existsSync(fullPath)) {
       res.status(404).json({ error: "Archivo nativo no disponible en este despliegue." });
       return;
     }
@@ -1898,4 +1863,6 @@ var app = createApiApp(process.cwd());
 function handler(req, res) {
   return app(req, res);
 }
-if(module.exports&&typeof module.exports.default==='function'){var _h=module.exports.default;_h.default=_h;module.exports=_h;}
+export {
+  handler as default
+};
