@@ -1,0 +1,13 @@
+Servisoft GSM is an open-source technical utility designed for mobile repair workshops, GSM technicians, and authorized device owners.
+
+Key Features:
+- GSM Tools & Diagnostic Reference: Browse categorized software tools, firmware recovery workflows, and laboratory diagnostics.
+- USB Driver & Troubleshooting Guides: Step-by-step installation instructions for Qualcomm, MediaTek, Samsung, and Spreadtrum drivers.
+- Official Licenses & Credits Catalog: Compatibility details and direct requests for UnlockTool, TSM Tool, Knox Wizard Tool, Shell Tool, Fenix Tool, and more.
+- My Orders (Mis Pedidos): Real-time status tracking for your submitted service orders and technical inquiries.
+- Hermes GSM Technical Assistant: Instant catalog guidance for supported tools, carriers, and setup questions.
+
+Privacy & Transparency:
+- Open source under Apache License 2.0.
+- Zero advertising SDKs and zero third-party behavioral trackers.
+- Minimal Android permissions (INTERNET and ACCESS_NETWORK_STATE only) with HTTPS-only transport.

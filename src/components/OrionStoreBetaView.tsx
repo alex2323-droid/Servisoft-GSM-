@@ -1,9 +1,21 @@
 import React, { useState } from 'react';
-import { Download, ExternalLink, Smartphone, Monitor, Laptop } from 'lucide-react';
+import {
+  Download,
+  ExternalLink,
+  Smartphone,
+  Monitor,
+  Laptop,
+  Copy,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  CheckCircle2,
+} from 'lucide-react';
 import {
   BETA_RELEASE_PACKAGES,
   BetaReleasePackage,
   GITHUB_RELEASES_URL,
+  ORION_STORE_SUBMISSION_APPS,
 } from '../utils/catalogLogic';
 import { ServisoftLogoMark } from './ServisoftLogo';
 
@@ -20,13 +32,29 @@ function detectDefaultPlatform(): BetaReleasePackage['id'] {
   return 'android';
 }
 
+const ORION_REQUIREMENTS_CHECKLIST = [
+  'Licencia abierta Apache-2.0 (LICENSE) en la raíz del repositorio',
+  'Metadatos estándar Fastlane Android (en-US / es-ES, icono 512px y 3 capturas)',
+  'Documentación bilingüe en README.md, CHANGELOG.md, SECURITY.md y CONTRIBUTING.md',
+  'Palabra clave exacta exigida por Orión Store: releaseKeyword "apk" (Android) y "exe" (PC)',
+  'Descripción clara en inglés de utilidad técnica (sin rastreadores ni anuncios)',
+  'Compilaciones públicas firmadas en GitHub Releases con verificación SHA256SUMS.txt',
+];
+
 export const OrionStoreBetaView: React.FC<OrionStoreBetaViewProps> = () => {
   const [selectedPlatform, setSelectedPlatform] = useState<BetaReleasePackage['id']>(() =>
     detectDefaultPlatform()
   );
+  const [showOrionKit, setShowOrionKit] = useState(false);
+  const [orionTarget, setOrionTarget] = useState<'Android' | 'PC'>('Android');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const activePackage =
     BETA_RELEASE_PACKAGES.find((p) => p.id === selectedPlatform) || BETA_RELEASE_PACKAGES[0];
+
+  const activeSubmission =
+    ORION_STORE_SUBMISSION_APPS.find((entry) => entry.platform === orionTarget) ||
+    ORION_STORE_SUBMISSION_APPS[0];
 
   const getPlatformIcon = (id: BetaReleasePackage['id']) => {
     if (id === 'windows') return Monitor;
@@ -34,18 +62,30 @@ export const OrionStoreBetaView: React.FC<OrionStoreBetaViewProps> = () => {
     return Smartphone;
   };
 
+  const copyText = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => {
+        setCopiedKey((curr) => (curr === key ? null : curr));
+      }, 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const fullSubmissionJson = JSON.stringify([activeSubmission], null, 2);
+
   return (
     <section id="orion-beta" className="hero-atmosphere pt-24 pb-20 lg:pt-28 lg:pb-28">
-      <div className="max-w-xl mx-auto px-4 sm:px-6">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 space-y-6">
         <div className="bg-[#0E1028] border border-white/12 rounded-2xl p-7 sm:p-10 space-y-7 shadow-2xl text-center">
           <div className="flex flex-col items-center space-y-3">
             <ServisoftLogoMark size={68} />
             <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-[-0.03em]">
               Servisoft GSM App
             </h1>
-            <p className="text-sm text-[#E5E7EB]/75 tabular-nums">
-              Versión 1.0.0 (v1.0.0)
-            </p>
+            <p className="text-sm text-[#E5E7EB]/75 tabular-nums">Versión 1.0.0 (v1.0.0)</p>
             <p className="text-base text-[#E5E7EB]/85 max-w-md">
               Selecciona tu sistema operativo para iniciar la descarga directa o accede al Release
               oficial en GitHub.
@@ -108,6 +148,124 @@ export const OrionStoreBetaView: React.FC<OrionStoreBetaViewProps> = () => {
               <span>Repositorio de GitHub (Releases)</span>
             </a>
           </div>
+        </div>
+
+        {/* Collapsible Orion Store Submission & Compliance Kit */}
+        <div className="bg-[#0E1028] border border-white/12 rounded-2xl overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowOrionKit(!showOrionKit)}
+            aria-expanded={showOrionKit}
+            className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+          >
+            <div className="space-y-0.5">
+              <div className="text-sm font-bold text-white">
+                Ficha de verificación para Orión Store (Android y PC)
+              </div>
+              <div className="text-xs text-[#E5E7EB]/65">
+                Requisitos completados y datos exactos listos para copiar en el formulario de envío
+              </div>
+            </div>
+            {showOrionKit ? (
+              <ChevronUp className="w-5 h-5 text-[#9BA7FF] shrink-0" />
+            ) : (
+              <ChevronDown className="w-5 h-5 text-[#9BA7FF] shrink-0" />
+            )}
+          </button>
+
+          {showOrionKit && (
+            <div className="px-6 pb-6 pt-2 border-t border-white/10 space-y-5">
+              <ul className="space-y-2 text-xs text-[#E5E7EB]/85">
+                {ORION_REQUIREMENTS_CHECKLIST.map((req) => (
+                  <li key={req} className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>{req}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                <div
+                  role="tablist"
+                  aria-label="Plataforma de envío a Orión Store"
+                  className="inline-flex items-center gap-1 p-1 bg-[#080914] border border-white/10 rounded-xl"
+                >
+                  {(['Android', 'PC'] as const).map((plat) => (
+                    <button
+                      key={plat}
+                      type="button"
+                      role="tab"
+                      aria-selected={orionTarget === plat}
+                      onClick={() => setOrionTarget(plat)}
+                      className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                        orionTarget === plat
+                          ? 'bg-[#3535D9] text-white'
+                          : 'text-[#E5E7EB]/75 hover:text-white'
+                      }`}
+                    >
+                      {plat === 'Android' ? 'Android (.apk)' : 'Windows PC (.exe)'}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void copyText('json', fullSubmissionJson)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  {copiedKey === 'json' ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>JSON copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copiar JSON ({orionTarget})</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="divide-y divide-white/8 border border-white/10 rounded-xl bg-[#080914] text-xs">
+                {[
+                  { key: 'id', label: 'ID', value: activeSubmission.id },
+                  { key: 'desc', label: 'Descripción (EN)', value: activeSubmission.description },
+                  { key: 'kw', label: 'releaseKeyword', value: activeSubmission.releaseKeyword },
+                  {
+                    key: 'pkg',
+                    label: 'packageName',
+                    value: activeSubmission.packageName || '(vacío para PC)',
+                  },
+                  { key: 'icon', label: 'Icono PNG', value: activeSubmission.icon },
+                ].map((row) => (
+                  <div
+                    key={row.key}
+                    className="px-4 py-2.5 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[#9BA7FF] font-medium">{row.label}</div>
+                      <div className="text-[#E5E7EB]/90 break-all font-mono">{row.value}</div>
+                    </div>
+                    {row.value !== '(vacío para PC)' && (
+                      <button
+                        type="button"
+                        onClick={() => void copyText(row.key, row.value)}
+                        aria-label={`Copiar ${row.label}`}
+                        className="p-1.5 text-[#E5E7EB]/70 hover:text-white rounded-lg shrink-0 cursor-pointer"
+                      >
+                        {copiedKey === row.key ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </section>

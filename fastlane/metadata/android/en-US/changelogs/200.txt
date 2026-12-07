@@ -1,0 +1,5 @@
+Servisoft GSM v1.0.0:
+- Full GSM tools, USB driver guides, software licenses, and authorized services catalog.
+- Added My Orders (Mis Pedidos) user panel with live cloud status tracking.
+- Improved Hermes GSM technical assistant with instant catalog responses.
+- Signed universal APK with HTTPS-only transport and zero trackers.

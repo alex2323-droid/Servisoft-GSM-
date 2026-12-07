@@ -9,6 +9,7 @@ import {
   evaluateActiveCookieScripts,
   BETA_RELEASE_PACKAGES,
   ORION_STORE_MANIFEST,
+  ORION_STORE_SUBMISSION_APPS,
   validateOrionStoreManifest,
 } from './catalogLogic';
 import { getAutomaticSeasonalLogoMode } from '../components/ServisoftLogo';
@@ -145,8 +146,14 @@ test('validateOrionStoreManifest verifies all Orion Store GitHub requirements, V
   assert.equal(ORION_STORE_MANIFEST.screenshots.length, 3);
   assert.equal(ORION_STORE_MANIFEST.version, '1.0.0');
   assert.equal(ORION_STORE_MANIFEST.versionCode, 200);
+  assert.equal(ORION_STORE_MANIFEST.releaseKeyword, 'apk');
+  assert.equal(ORION_STORE_MANIFEST.platform, 'Android');
   assert.equal(ORION_STORE_MANIFEST.githubRepo, 'alex2323-droid/Servisoft-GSM-');
   assert.equal(ORION_STORE_MANIFEST.website, 'https://servisoft-gsm.vercel.app/');
+  assert.equal(ORION_STORE_SUBMISSION_APPS.length, 2);
+  assert.equal(ORION_STORE_SUBMISSION_APPS[0].releaseKeyword, 'apk');
+  assert.equal(ORION_STORE_SUBMISSION_APPS[1].platform, 'PC');
+  assert.equal(ORION_STORE_SUBMISSION_APPS[1].releaseKeyword, 'exe');
 });
 
 test('BETA_RELEASE_PACKAGES includes Android .apk, Windows .exe, Mac .dmg, and iPhone .ipa with GitHub release URLs', () => {
@@ -161,11 +168,34 @@ test('BETA_RELEASE_PACKAGES includes Android .apk, Windows .exe, Mac .dmg, and i
   }
 });
 
-test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, real native build sources & PNG icons) are valid', async () => {
+test('GitHub & Orion Store deliverables (LICENSE, Fastlane, README, apps.json, 10 legal docs, real native build sources & PNG icons) are valid', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
 
   const root = process.cwd();
+  for (const openSourceDoc of ['LICENSE', 'CHANGELOG.md', 'SECURITY.md', 'CONTRIBUTING.md']) {
+    assert.ok(fs.existsSync(path.join(root, openSourceDoc)), `Missing open-source doc: ${openSourceDoc}`);
+  }
+  const licenseText = fs.readFileSync(path.join(root, 'LICENSE'), 'utf-8');
+  assert.ok(licenseText.includes('Apache License'), 'LICENSE must be Apache-2.0');
+
+  for (const fastlaneFile of [
+    'fastlane/metadata/android/en-US/title.txt',
+    'fastlane/metadata/android/en-US/short_description.txt',
+    'fastlane/metadata/android/en-US/full_description.txt',
+    'fastlane/metadata/android/en-US/changelogs/200.txt',
+    'fastlane/metadata/android/en-US/images/icon.png',
+    'fastlane/metadata/android/en-US/images/phoneScreenshots/1.png',
+    'fastlane/metadata/android/en-US/images/phoneScreenshots/2.png',
+    'fastlane/metadata/android/en-US/images/phoneScreenshots/3.png',
+    'fastlane/metadata/android/es-ES/title.txt',
+    'fastlane/metadata/android/es-ES/short_description.txt',
+    'fastlane/metadata/android/es-ES/full_description.txt',
+    'fastlane/metadata/android/es-ES/changelogs/200.txt',
+  ]) {
+    assert.ok(fs.existsSync(path.join(root, fastlaneFile)), `Missing Fastlane metadata: ${fastlaneFile}`);
+  }
+
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf-8');
   assert.ok(readme.includes('https://servisoft-gsm.vercel.app/'));
   assert.ok(readme.includes('orion_store_captura_1_inicio.png'));
@@ -175,11 +205,19 @@ test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, real 
   const appsJson = JSON.parse(
     fs.readFileSync(path.join(root, 'public/orion-store/apps.json'), 'utf-8')
   );
+  assert.equal(appsJson.length, 2);
+  assert.equal(appsJson[0].id, 'servisoft-gsm');
+  assert.equal(appsJson[0].platform, 'Android');
+  assert.equal(appsJson[0].releaseKeyword, 'apk');
   assert.equal(appsJson[0].version, '1.0.0');
   assert.equal(appsJson[0].versionCode, 200);
   assert.equal(appsJson[0].website, 'https://servisoft-gsm.vercel.app/');
   assert.equal(appsJson[0].screenshots.length, 3);
   assert.equal(Object.keys(appsJson[0].legal).length, 11);
+  assert.equal(appsJson[1].id, 'servisoft-gsm-pc');
+  assert.equal(appsJson[1].platform, 'PC');
+  assert.equal(appsJson[1].releaseKeyword, 'exe');
+  assert.equal(appsJson[1].screenshots.length, 3);
 
   const expectedLegalFiles = [
     'README.md',
@@ -251,6 +289,7 @@ test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, real 
   assert.ok(workflow.includes('-parse-as-library'));
   assert.ok(workflow.includes('--latest'));
   assert.ok(workflow.includes('--prerelease=false'));
+  assert.ok(workflow.includes('SHA256SUMS.txt'));
 
   // Verify admin login username is never disclosed in AuthModal, public auth status, or legal docs
   const authModalSrc = fs.readFileSync(path.join(root, 'src/components/AuthModal.tsx'), 'utf-8');

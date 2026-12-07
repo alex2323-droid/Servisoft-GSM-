@@ -1,0 +1,5 @@
+Servisoft GSM v1.0.0:
+- Catálogo completo de herramientas GSM, guías de drivers USB, licencias y servicios.
+- Nuevo panel Mis Pedidos con seguimiento en tiempo real.
+- Asistente Hermes GSM con respuestas inmediatas del catálogo.
+- APK universal firmado, tráfico exclusivo HTTPS y cero rastreadores.

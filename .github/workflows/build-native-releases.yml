@@ -160,12 +160,14 @@ jobs:
         with:
           path: downloaded-assets
 
-      - name: Collect Release Assets
+      - name: Collect Release Assets & Generate SHA-256 Checksums
         run: |
           mkdir -p release-assets
           find downloaded-assets -type f -exec cp {} release-assets/ \;
           cp public/releases/v1.0.0/Servisoft-GSM-v1.0.0-iPhone-WebClip.mobileconfig release-assets/
           cp public/orion-store/apps.json release-assets/apps.json
+          (cd release-assets && sha256sum *.apk *.exe *.dmg *.ipa *.mobileconfig > SHA256SUMS.txt)
+          cat release-assets/SHA256SUMS.txt
 
       - name: Publish Latest Release v1.0.0
         env:
@@ -173,7 +175,21 @@ jobs:
         run: |
           TAG="v1.0.0"
           TITLE="Servisoft GSM v1.0.0"
-          NOTES="Servisoft GSM v1.0.0 — https://servisoft-gsm.vercel.app/"
+          NOTES=$(cat <<'EOF'
+          ## Servisoft GSM v1.0.0
+
+          Open-source GSM technician toolkit, USB driver guide, software license catalog, and live order tracking (`Mis Pedidos`) — zero trackers, Apache-2.0 licensed.
+
+          ### Packages Included
+          - **Android (`com.servisoftgsm.app`)**: `Servisoft-GSM-v1.0.0-universal.apk` (signed v1/v2/v3 universal APK)
+          - **Windows PC (x64)**: `Servisoft-GSM-v1.0.0-win64-setup.exe`
+          - **macOS (Universal)**: `Servisoft-GSM-v1.0.0-macos-universal.dmg`
+          - **iOS (arm64)**: `Servisoft-GSM-v1.0.0-ios.ipa`
+          - **Verification**: `SHA256SUMS.txt` & `apps.json` (Orion Store manifest)
+
+          Official Web: https://servisoft-gsm.vercel.app/
+          EOF
+          )
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             for ASSET in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do

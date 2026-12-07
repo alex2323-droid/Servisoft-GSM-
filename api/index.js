@@ -857,6 +857,7 @@ function sanitizeCatalogPayload(raw) {
   };
 }
 var VERCEL_APP_URL = "https://servisoft-gsm.vercel.app/";
+var GITHUB_REPOSITORY_SLUG = "alex2323-droid/Servisoft-GSM-";
 var GITHUB_REPOSITORY_URL = "https://github.com/alex2323-droid/Servisoft-GSM-";
 var GITHUB_RELEASES_URL = "https://github.com/alex2323-droid/Servisoft-GSM-/releases";
 var BETA_RELEASE_PACKAGES = [
@@ -933,6 +934,54 @@ var BETA_RELEASE_PACKAGES = [
       "Perfil .mobileconfig conectado a https://servisoft-gsm.vercel.app/",
       "Optimizado para Safe Area de iOS y navegaci\xF3n por men\xFA superior"
     ]
+  }
+];
+var ORION_STORE_SUBMISSION_APPS = [
+  {
+    name: "Servisoft GSM",
+    id: "servisoft-gsm",
+    description: "Open-source GSM technician toolkit & reference app featuring diagnostic tool catalogs, USB driver setup guides, license compatibility info, and live order tracking with zero trackers.",
+    icon: `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/pwa-512x512.png`,
+    repoUrl: GITHUB_REPOSITORY_URL,
+    githubRepo: GITHUB_REPOSITORY_SLUG,
+    gitlabRepo: "",
+    gitlabDomain: "",
+    codebergRepo: "",
+    releaseKeyword: "apk",
+    packageName: "com.servisoftgsm.app",
+    category: "Utility",
+    author: "alex2323-droid",
+    downloadUrl: "",
+    officialSite: VERCEL_APP_URL,
+    screenshots: [
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_1_inicio.png`,
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_2_herramientas.png`,
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_3_beta_descargas.png`
+    ],
+    platform: "Android"
+  },
+  {
+    name: "Servisoft GSM",
+    id: "servisoft-gsm-pc",
+    description: "Open-source Windows desktop GSM technician toolkit featuring USB driver guides, diagnostic tool catalogs, software license directory, and real-time order tracking.",
+    icon: `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/pwa-512x512.png`,
+    repoUrl: GITHUB_REPOSITORY_URL,
+    githubRepo: GITHUB_REPOSITORY_SLUG,
+    gitlabRepo: "",
+    gitlabDomain: "",
+    codebergRepo: "",
+    releaseKeyword: "exe",
+    packageName: "",
+    category: "Utility",
+    author: "alex2323-droid",
+    downloadUrl: "",
+    officialSite: VERCEL_APP_URL,
+    screenshots: [
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_1_inicio.png`,
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_2_herramientas.png`,
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_3_beta_descargas.png`
+    ],
+    platform: "PC"
   }
 ];
 

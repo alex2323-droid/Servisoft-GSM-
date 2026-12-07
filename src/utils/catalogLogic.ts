@@ -1145,11 +1145,11 @@ export const ORION_STORE_MANIFEST: OrionStoreAppManifest = {
   version: '1.0.0',
   versionCode: 200,
   category: 'Utility',
-  platform: 'Multiplatform',
+  platform: 'Android',
   website: VERCEL_APP_URL,
   githubRepo: GITHUB_REPOSITORY_SLUG,
-  releaseKeyword: 'Servisoft-GSM-v1.0.0',
-  minSdkVersion: 26,
+  releaseKeyword: 'apk',
+  minSdkVersion: 24,
   targetSdkVersion: 35,
   sha256: 'f10a20dd141aa6ea2327e78f5b770a7b573935ea23868399245052c271e3a3ab',
   screenshots: [
@@ -1159,6 +1159,77 @@ export const ORION_STORE_MANIFEST: OrionStoreAppManifest = {
   ],
   legalComplianceReady: true,
 };
+
+export interface OrionStoreSubmissionEntry {
+  name: string;
+  id: string;
+  description: string;
+  icon: string;
+  repoUrl: string;
+  githubRepo: string;
+  gitlabRepo: string;
+  gitlabDomain: string;
+  codebergRepo: string;
+  releaseKeyword: string;
+  packageName: string;
+  category: string;
+  author: string;
+  downloadUrl: string;
+  officialSite: string;
+  screenshots: string[];
+  platform: 'Android' | 'PC';
+}
+
+export const ORION_STORE_SUBMISSION_APPS: OrionStoreSubmissionEntry[] = [
+  {
+    name: 'Servisoft GSM',
+    id: 'servisoft-gsm',
+    description:
+      'Open-source GSM technician toolkit & reference app featuring diagnostic tool catalogs, USB driver setup guides, license compatibility info, and live order tracking with zero trackers.',
+    icon: `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/pwa-512x512.png`,
+    repoUrl: GITHUB_REPOSITORY_URL,
+    githubRepo: GITHUB_REPOSITORY_SLUG,
+    gitlabRepo: '',
+    gitlabDomain: '',
+    codebergRepo: '',
+    releaseKeyword: 'apk',
+    packageName: 'com.servisoftgsm.app',
+    category: 'Utility',
+    author: 'alex2323-droid',
+    downloadUrl: '',
+    officialSite: VERCEL_APP_URL,
+    screenshots: [
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_1_inicio.png`,
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_2_herramientas.png`,
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_3_beta_descargas.png`,
+    ],
+    platform: 'Android',
+  },
+  {
+    name: 'Servisoft GSM',
+    id: 'servisoft-gsm-pc',
+    description:
+      'Open-source Windows desktop GSM technician toolkit featuring USB driver guides, diagnostic tool catalogs, software license directory, and real-time order tracking.',
+    icon: `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/pwa-512x512.png`,
+    repoUrl: GITHUB_REPOSITORY_URL,
+    githubRepo: GITHUB_REPOSITORY_SLUG,
+    gitlabRepo: '',
+    gitlabDomain: '',
+    codebergRepo: '',
+    releaseKeyword: 'exe',
+    packageName: '',
+    category: 'Utility',
+    author: 'alex2323-droid',
+    downloadUrl: '',
+    officialSite: VERCEL_APP_URL,
+    screenshots: [
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_1_inicio.png`,
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_2_herramientas.png`,
+      `https://raw.githubusercontent.com/${GITHUB_REPOSITORY_SLUG}/main/public/orion-store/screenshots/orion_store_captura_3_beta_descargas.png`,
+    ],
+    platform: 'PC',
+  },
+];
 
 export function validateOrionStoreManifest(manifest: OrionStoreAppManifest): {
   valid: boolean;
