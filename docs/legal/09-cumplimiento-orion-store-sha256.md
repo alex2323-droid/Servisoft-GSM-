@@ -9,10 +9,10 @@
 ## 1. Requisitos de Orión Store
 - **Identificador (`id`):** `servisoft-gsm`
 - **Paquete (`packageName`):** `com.servisoftgsm.app`
-- **Versión:** `0.1.0-beta.1` (`versionCode: 100`)
+- **Versión:** `1.0.0` (`versionCode: 200`)
 - **Categoría:** `Utility`
 - **Repositorio (`githubRepo`):** `alex2323-droid/Servisoft-GSM-`
-- **Filtro (`releaseKeyword`):** `Servisoft-GSM-v0.1.0-beta.1`
+- **Filtro (`releaseKeyword`):** `Servisoft-GSM-v1.0.0`
 - **Manifiesto:** [`public/orion-store/apps.json`](../../public/orion-store/apps.json)
 
 ## 2. Compilación Nativa y Firma Verificada

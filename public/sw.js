@@ -1,4 +1,4 @@
-const CACHE_NAME = 'servisoft-gsm-beta-v0.1.0';
+const CACHE_NAME = 'servisoft-gsm-v1.0.0';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

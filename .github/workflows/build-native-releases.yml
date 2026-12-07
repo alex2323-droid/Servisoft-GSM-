@@ -1,4 +1,4 @@
-name: Build & Publish Servisoft GSM (v0.1.0-beta.1)
+name: Build & Publish Servisoft GSM (v1.0.0)
 
 on:
   push:
@@ -60,15 +60,15 @@ jobs:
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
-            --out out-android/Servisoft-GSM-v0.1.0-beta.1-universal.apk \
+            --out out-android/Servisoft-GSM-v1.0.0-universal.apk \
             out-android/app-release-aligned.apk
 
-          "$BUILD_TOOLS/apksigner" verify --verbose out-android/Servisoft-GSM-v0.1.0-beta.1-universal.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose out-android/Servisoft-GSM-v1.0.0-universal.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: out-android/Servisoft-GSM-v0.1.0-beta.1-universal.apk
+          path: out-android/Servisoft-GSM-v1.0.0-universal.apk
 
   build-windows:
     name: Build Windows Installer (.EXE)
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-exe
-          path: electron/dist-release/Servisoft-GSM-v0.1.0-beta.1-win64-setup.exe
+          path: electron/dist-release/Servisoft-GSM-v1.0.0-win64-setup.exe
 
   build-macos:
     name: Build macOS (.DMG)
@@ -114,7 +114,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos-dmg
-          path: electron/dist-release/Servisoft-GSM-v0.1.0-beta.1-macos-universal.dmg
+          path: electron/dist-release/Servisoft-GSM-v1.0.0-macos-universal.dmg
 
   build-ios:
     name: Build iOS (.IPA)
@@ -141,12 +141,12 @@ jobs:
           cp public/apple-touch-icon.png out-ios/Payload/ServisoftGSM.app/AppIcon.png
           codesign --force --sign - --timestamp=none out-ios/Payload/ServisoftGSM.app
           file out-ios/Payload/ServisoftGSM.app/ServisoftGSM
-          (cd out-ios && zip -r Servisoft-GSM-v0.1.0-beta.1-ios.ipa Payload)
+          (cd out-ios && zip -r Servisoft-GSM-v1.0.0-ios.ipa Payload)
 
       - uses: actions/upload-artifact@v4
         with:
           name: ios-ipa
-          path: out-ios/Servisoft-GSM-v0.1.0-beta.1-ios.ipa
+          path: out-ios/Servisoft-GSM-v1.0.0-ios.ipa
 
   publish-release:
     name: Publish Clean GitHub Release
@@ -164,16 +164,16 @@ jobs:
         run: |
           mkdir -p release-assets
           find downloaded-assets -type f -exec cp {} release-assets/ \;
-          cp public/releases/v0.1.0-beta.1/Servisoft-GSM-v0.1.0-beta.1-iPhone-WebClip.mobileconfig release-assets/
+          cp public/releases/v1.0.0/Servisoft-GSM-v1.0.0-iPhone-WebClip.mobileconfig release-assets/
           cp public/orion-store/apps.json release-assets/apps.json
 
-      - name: Publish Latest Release v0.1.0-beta.1
+      - name: Publish Latest Release v1.0.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v0.1.0-beta.1"
-          TITLE="Servisoft GSM v0.1.0-beta.1"
-          NOTES="Servisoft GSM Beta .1 — https://servisoft-gsm.vercel.app/"
+          TAG="v1.0.0"
+          TITLE="Servisoft GSM v1.0.0"
+          NOTES="Servisoft GSM v1.0.0 — https://servisoft-gsm.vercel.app/"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             for ASSET in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do

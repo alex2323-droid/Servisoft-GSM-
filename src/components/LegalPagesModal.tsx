@@ -146,12 +146,12 @@ export const LEGAL_DOCUMENTS: LegalDocumentItem[] = [
       'Acuerdo de Licencia de Usuario Final exigido para la publicación de paquetes ejecutables (.apk, .exe, .dmg, .ipa) en Orión Store y repositorios GitHub Releases.',
     sections: [
       {
-        heading: '1. Concesión de Licencia para la Versión Beta 0.1 (v0.1.0-beta.1)',
-        body: 'Servisoft GSM otorga una licencia revocable, no exclusiva e intransferible para instalar y ejecutar la compilación v0.1.0-beta.1 en dispositivos Android (.apk), Windows PC (.exe), macOS (.dmg) y iPhone/iOS (.ipa / WebClip), destinada exclusivamente a fines de diagnóstico técnico, consulta de catálogo y gestión legítima de servicios GSM.',
+        heading: '1. Concesión de Licencia para la Versión v1.0.0',
+        body: 'Servisoft GSM otorga una licencia revocable, no exclusiva e intransferible para instalar y ejecutar la compilación v1.0.0 en dispositivos Android (.apk), Windows PC (.exe), macOS (.dmg) y iPhone/iOS (.ipa / WebClip), destinada exclusivamente a fines de diagnóstico técnico, consulta de catálogo y gestión legítima de servicios GSM.',
       },
       {
-        heading: '2. Naturaleza del Software Beta y Limitación de Garantía',
-        body: 'El usuario reconoce que la versión v0.1.0-beta.1 corresponde a una edición preliminar de lanzamiento ("Beta .1"). Aunque cada binario es verificado mediante suma criptográfica SHA-256 antes de su publicación en GitHub Releases y Orión Store, el software se distribuye "tal cual" (AS-IS) y las operaciones críticas de firmware deben contar siempre con respaldo previo de NVRAM/datos.',
+        heading: '2. Naturaleza del Software y Limitación de Garantía',
+        body: 'El usuario reconoce que la versión v1.0.0 es verificada mediante suma criptográfica SHA-256 antes de su publicación en GitHub Releases y Orión Store. El software se distribuye "tal cual" (AS-IS) y las operaciones críticas de firmware deben contar siempre con respaldo previo de NVRAM/datos.',
       },
       {
         heading: '3. Prohibición de Uso Ilícito o Sin Autorización del Titular',
@@ -172,7 +172,7 @@ export const LEGAL_DOCUMENTS: LegalDocumentItem[] = [
       },
       {
         heading: '2. Verificación Criptográfica SHA-256 y Auditoría Antimalware',
-        body: 'Cada archivo .apk, .exe, .dmg e .ipa publicado en la versión v0.1.0-beta.1 incluye su huella criptográfica SHA-256 pública para que tanto el cliente de Orión Store como el usuario final puedan comprobar que el paquete no ha sido alterado por terceros. El software no contiene adware oculto, mineros ni telemetría no consentida.',
+        body: 'Cada archivo .apk, .exe, .dmg e .ipa publicado en la versión v1.0.0 incluye su huella criptográfica SHA-256 pública para que tanto el cliente de Orión Store como el usuario final puedan comprobar que el paquete no ha sido alterado por terceros. El software no contiene adware oculto, mineros ni telemetría no consentida.',
       },
       {
         heading: '3. Descargo de Responsabilidad frente a Tiendas de Terceros',

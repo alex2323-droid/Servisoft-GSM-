@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Servisoft GSM - Herramientas, Licencias y Servicios",
   "short_name": "Servisoft GSM",
-  "description": "Centro profesional de herramientas GSM, soluciones de software, licencias, liberación y desbloqueo autorizado para Android, PC, Mac y iPhone (v0.1.0-beta.1).",
+  "description": "Centro profesional de herramientas GSM, soluciones de software, licencias, liberación y desbloqueo autorizado para Android, PC, Mac y iPhone (v1.0.0).",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -11,10 +11,10 @@ interface HermesGsmChatProps {
 }
 
 const SUGGESTED_QUESTIONS = [
-  '¿Qué servicios técnicos ofrece Servisoft GSM?',
+  '¿Qué licencias y créditos manejan (UnlockTool, TSM, Knox Wizard, Shell, Fenix)?',
+  '¿Qué operadoras extranjeras desbloquean para iPhone?',
+  '¿Cómo funcionan las asesorías técnicas GSM y servicios remotos?',
   '¿Cómo recibo mi licencia o servicio por WhatsApp y correo?',
-  '¿Qué requisitos piden para liberación y FRP?',
-  '¿Dónde descargo la app Beta .1 para Android y PC?',
 ];
 
 const HermesEmblem: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
@@ -140,12 +140,15 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
           history: priorHistory,
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const contentType = res.headers.get('content-type') || '';
+      const data = contentType.includes('application/json')
+        ? await res.json().catch(() => ({}))
+        : {};
       if (!res.ok) {
         setErrorMsg(
-          typeof data.error === 'string'
+          typeof data.error === 'string' && data.error.trim()
             ? data.error
-            : 'No se pudo obtener respuesta de Hermes GSM.'
+            : `No se pudo obtener respuesta de Hermes GSM (HTTP ${res.status}).`
         );
         return;
       }

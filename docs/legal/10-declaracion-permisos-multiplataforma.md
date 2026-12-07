@@ -1,7 +1,7 @@
 # 10. Declaración de Permisos Multiplataforma — SERVISOFT GSM
 
 **Última actualización:** 2026-12-06  
-**Identificador de paquete:** `com.servisoftgsm.app` (`v0.1.0-beta.1`)  
+**Identificador de paquete:** `com.servisoftgsm.app` (`v1.0.0`)  
 **Sitio web oficial:** https://servisoft-gsm.vercel.app/
 
 ---

@@ -12,11 +12,11 @@
       <key>Label</key>
       <string>Servisoft GSM</string>
       <key>PayloadDescription</key>
-      <string>Instala el acceso directo nativo WebClip de Servisoft GSM Beta 0.1 en iPhone y iPad.</string>
+      <string>Instala el acceso directo nativo WebClip de Servisoft GSM v1.0.0 en iPhone y iPad.</string>
       <key>PayloadDisplayName</key>
-      <string>Servisoft GSM Beta 0.1 WebClip</string>
+      <string>Servisoft GSM v1.0.0 WebClip</string>
       <key>PayloadIdentifier</key>
-      <string>com.servisoftgsm.webclip.beta1</string>
+      <string>com.servisoftgsm.webclip.v1</string>
       <key>PayloadType</key>
       <string>com.apple.webClip.managed</string>
       <key>PayloadUUID</key>
@@ -30,11 +30,11 @@
     </dict>
   </array>
   <key>PayloadDescription</key>
-  <string>Perfil oficial Servisoft GSM Beta 0.1 para iPhone / iOS.</string>
+  <string>Perfil oficial Servisoft GSM v1.0.0 para iPhone / iOS.</string>
   <key>PayloadDisplayName</key>
-  <string>Servisoft GSM (v0.1.0-beta.1)</string>
+  <string>Servisoft GSM (v1.0.0)</string>
   <key>PayloadIdentifier</key>
-  <string>com.servisoftgsm.profile.beta1</string>
+  <string>com.servisoftgsm.profile.v1</string>
   <key>PayloadOrganization</key>
   <string>Servisoft GSM</string>
   <key>PayloadRemovalDisallowed</key>

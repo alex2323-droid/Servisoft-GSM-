@@ -44,7 +44,7 @@ export const OrionStoreBetaView: React.FC<OrionStoreBetaViewProps> = () => {
               Servisoft GSM App
             </h1>
             <p className="text-sm text-[#E5E7EB]/75 tabular-nums">
-              Versión Beta .1 (v0.1.0-beta.1)
+              Versión 1.0.0 (v1.0.0)
             </p>
             <p className="text-base text-[#E5E7EB]/85 max-w-md">
               Selecciona tu sistema operativo para iniciar la descarga directa o accede al Release

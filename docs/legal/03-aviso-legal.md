@@ -17,7 +17,7 @@ SERVISOFT GSM pone a disposición de técnicos de telefonía móvil, laboratorio
 - Servicios técnicos profesionales de liberación, desbloqueo autorizado, mantenimiento de software y soporte remoto.
 - Gestión de licencias digitales, activaciones, renovaciones y créditos de plataforma.
 - Asistente técnico informativo **Hermes GSM** sincronizado en tiempo real con el catálogo oficial.
-- Distribución multiplataforma Beta .1 (`v0.1.0-beta.1`) compatible con **Orión Store** y **GitHub Releases**.
+- Distribución multiplataforma oficial (`v1.0.0`) compatible con **Orión Store** y **GitHub Releases**.
 
 ## 3. Responsabilidad y Uso Lícito
 El titular del sitio web se reserva el derecho de actualizar el catálogo, tarifas, disponibilidad técnica y documentación legal sin previo aviso. Queda prohibido utilizar los recursos del portal para actividades ilícitas, infracciones de derechos de propiedad o manipulación de dispositivos sin autorización verificable de su legítimo propietario.

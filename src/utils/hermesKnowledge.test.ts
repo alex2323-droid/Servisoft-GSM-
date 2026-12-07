@@ -31,18 +31,25 @@ test('buildHermesSystemInstruction dynamically reflects newly added and edited s
   assert.ok(prompt.includes('45.00 USD'));
   assert.ok(prompt.includes('5215551234567'));
   assert.ok(prompt.includes('https://github.com/alex2323-droid/Servisoft-GSM-'));
+  assert.ok(prompt.includes('UnlockTool'));
+  assert.ok(prompt.includes('T-Mobile / Sprint'));
+  assert.ok(prompt.includes('Asesorías Técnicas GSM 1 a 1'));
 });
 
-test('sanitizeChatHistory trims invalid entries and bounds conversation length', () => {
+test('sanitizeChatHistory strips leading model greeting, empty turns, and enforces alternating user/model history', () => {
   const raw = [
+    { role: 'model', text: 'Soy Hermes GSM, saludo inicial.' },
     { role: 'user', text: '  Hola Hermes  ' },
     { role: 'system', text: 'should be stripped' },
     { role: 'model', text: 'Hola, ¿en qué puedo ayudarte?' },
     { role: 'user', text: '' },
+    { role: 'user', text: 'Consulta sin respuesta aún' },
   ];
 
   const cleaned = sanitizeChatHistory(raw, 10);
   assert.equal(cleaned.length, 2);
+  assert.equal(cleaned[0].role, 'user');
   assert.equal(cleaned[0].text, 'Hola Hermes');
   assert.equal(cleaned[1].role, 'model');
+  assert.equal(cleaned[1].text, 'Hola, ¿en qué puedo ayudarte?');
 });

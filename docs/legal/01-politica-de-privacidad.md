@@ -3,7 +3,7 @@
 **Última actualización:** 2026-12-06  
 **Sitio web oficial:** https://servisoft-gsm.vercel.app/  
 **Repositorio oficial:** https://github.com/alex2323-droid/Servisoft-GSM-  
-**Identificador de aplicación:** `com.servisoftgsm.app` (`v0.1.0-beta.1`)
+**Identificador de aplicación:** `com.servisoftgsm.app` (`v1.0.0`)
 
 ---
 

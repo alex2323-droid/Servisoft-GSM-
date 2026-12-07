@@ -57,9 +57,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         body: JSON.stringify({ username: trimmedUser, password }),
       });
 
-      const data = await res.json().catch(() => ({}));
+      const contentType = res.headers.get('content-type') || '';
+      const data = contentType.includes('application/json')
+        ? await res.json().catch(() => ({}))
+        : {};
       if (!res.ok) {
-        setErrorMsg(typeof data.error === 'string' ? data.error : 'No se pudo completar el acceso.');
+        setErrorMsg(
+          typeof data.error === 'string' && data.error.trim()
+            ? data.error
+            : `No se pudo completar el acceso (HTTP ${res.status}). Verifica tu conexión o intenta de nuevo.`
+        );
         return;
       }
 

@@ -119,14 +119,16 @@ export const APP_SECTIONS: NavSectionItem[] = [
     id: 'servicios',
     label: 'Servicios',
     shortLabel: 'Servicios',
-    description: 'Servicios técnicos especializados con verificación legal de titularidad.',
+    description:
+      'Remotos, desbloqueo de red iPhone por operadoras extranjeras, liberación y asesorías técnicas.',
     icon: ShieldCheck,
   },
   {
     id: 'licencias',
     label: 'Licencias',
     shortLabel: 'Licencias',
-    description: 'Activaciones, renovaciones, créditos de servidor y suscripciones.',
+    description:
+      'Venta de licencias y recarga de créditos: UnlockTool, TSM Tool, Knox Wizard, Shell, Fenix y más.',
     icon: CreditCard,
   },
   {
@@ -138,8 +140,8 @@ export const APP_SECTIONS: NavSectionItem[] = [
   },
   {
     id: 'orion-beta',
-    label: 'App Beta .1',
-    shortLabel: 'Beta .1',
+    label: 'Descargar App v1.0',
+    shortLabel: 'App v1.0',
     description: 'Descarga directa para Android, Windows PC, Mac y iPhone.',
     icon: Download,
   },
@@ -168,31 +170,31 @@ const FAQ_ITEMS = [
     id: 'faq-1',
     question: '¿Qué servicios ofrece Servisoft GSM?',
     answer:
-      'Ofrecemos un ecosistema integral para técnicos y laboratorios de telefonía móvil: herramientas GSM y de diagnóstico, licencias originales, activaciones y créditos de servidor, reparación de sistema operativo, actualización de firmware, soluciones FRP autorizadas y liberación de dispositivos con verificación de titularidad.',
+      'Ofrecemos remotos, desbloqueo, liberación de iPhone por operadoras extranjeras (T-Mobile / Sprint, AT&T, Freedom Mobile, Verizon y Claro Latam), venta de licencias y recarga de créditos (UnlockTool, TSM Tool, Knox Wizard Tool, Shell Tool, Fenix Tool y muchas más), asesorías técnicas GSM 1 a 1, reparación de software y diagnóstico de taller.',
   },
   {
     id: 'faq-2',
-    question: '¿Cómo puedo adquirir una licencia?',
+    question: '¿Cómo puedo adquirir una licencia o recarga de créditos?',
     answer:
-      'Abre el menú superior de 3 rayitas, entra al apartado de Licencias, selecciona la licencia o paquete de créditos, pulsa en "Comprar o solicitar" y deja tu número de WhatsApp y correo electrónico donde recibirás tu activación.',
+      'Abre el menú superior de 3 rayitas, entra al apartado de Licencias, elige UnlockTool, TSM Tool, Knox Wizard Tool, Shell Tool, Fenix Tool u otra herramienta, pulsa en "Comprar o solicitar" y deja tu número de WhatsApp y correo electrónico para recibir tu entrega inmediata con métodos de pago seguros.',
   },
   {
     id: 'faq-3',
-    question: '¿Dónde descargo la versión Beta .1 para Android, PC, Mac y iPhone?',
+    question: '¿Dónde descargo la versión v1.0.0 para Android, PC, Mac y iPhone?',
     answer:
-      'En el apartado "App Beta .1" encontrarás la descarga directa para Android (.apk), Windows PC (.exe), Mac (.dmg) y iPhone (.ipa), junto con el enlace directo a los Releases oficiales en GitHub.',
+      'En el apartado "Descargar App v1.0" encontrarás la descarga directa para Android (.apk), Windows PC (.exe), Mac (.dmg) y iPhone (.ipa), junto con el enlace directo a los Releases oficiales en GitHub.',
   },
   {
     id: 'faq-4',
-    question: '¿Cómo solicito un servicio de liberación?',
+    question: '¿Cómo solicito el desbloqueo de red de mi iPhone extranjero o una liberación?',
     answer:
-      'En el apartado de Servicios, elige el servicio técnico requerido, pulsa "Adquirir servicio" y deja tu número de WhatsApp, tu correo electrónico y la confirmación de propiedad o autorización legítima sobre el dispositivo.',
+      'En el apartado de Servicios seleccionas la operadora (T-Mobile / Sprint, AT&T, Freedom Mobile, Verizon, Claro Latam o multimarca), pulsas "Adquirir servicio" y dejas tu número de WhatsApp, correo electrónico y confirmación de titularidad legítima sobre el dispositivo.',
   },
   {
     id: 'faq-5',
-    question: '¿Ofrecen soporte técnico y asistente inteligente?',
+    question: '¿Ofrecen asesorías técnicas GSM y servicios remotos?',
     answer:
-      'Sí. Nuestro equipo brinda soporte técnico especializado y además cuentas con Hermes GSM, nuestro asistente interactivo que responde en tiempo real sobre todos los servicios, herramientas y licencias vigentes.',
+      'Sí. Brindamos Asesorías Técnicas GSM 1 a 1 y Servicios Remotos Asistidos para orientarte en la compra de herramientas y licencias, configuración de drivers USB y resolución de casos de laboratorio, además del soporte en tiempo real de Hermes GSM.',
   },
   {
     id: 'faq-6',
@@ -205,30 +207,30 @@ const FAQ_ITEMS = [
 const ADVANTAGES_LIST = [
   {
     id: 'soluciones',
-    title: 'Soluciones pensadas para laboratorio',
+    title: 'Remotos · Desbloqueo · Liberación',
     description:
-      'Catálogo enfocado en las tareas reales del servicio técnico móvil: banda base, firmware, diagnóstico de placa y recuperación lógica.',
+      'Desbloqueo de red iPhone por operadoras extranjeras (T-Mobile / Sprint, AT&T, Freedom Mobile, Verizon, Claro Latam) y liberación autorizada para usar con tu SIM local.',
     icon: Cpu,
   },
   {
     id: 'herramientas',
-    title: 'Software y binarios siempre vigentes',
+    title: 'Licencias y créditos con entrega inmediata',
     description:
-      'Acceso a versiones actuales, notas de compatibilidad de parches de seguridad y paquetes verificados para arquitecturas modernas.',
+      'UnlockTool, TSM Tool, Knox Wizard Tool, Shell Tool, Fenix Tool y muchas más herramientas con precios competitivos, soporte técnico y métodos de pago seguros.',
     icon: Server,
   },
   {
     id: 'atencion',
-    title: 'Asesoría directa antes de invertir',
+    title: 'Asesorías Técnicas GSM 1 a 1',
     description:
-      'Acompañamiento por WhatsApp y mediante Hermes GSM para elegir la licencia, activación o procedimiento adecuado para cada equipo.',
+      'Acompañamiento personalizado antes de invertir y en casos complejos de taller, junto con atención directa por WhatsApp y Hermes GSM.',
     icon: UserCheck,
   },
   {
     id: 'soporte',
     title: 'Soporte en configuración y drivers',
     description:
-      'Asistencia en instalación de controladores USB firmados, solución de errores de conexión y puesta en marcha de herramientas.',
+      'Asistencia remota en instalación de controladores USB firmados, solución de errores de conexión y puesta en marcha de herramientas.',
     icon: Wrench,
   },
 ];
@@ -914,18 +916,25 @@ export function ServisoftApp() {
                   </h1>
 
                   <p className="text-base sm:text-lg text-[#E5E7EB]/85 max-w-2xl mx-auto leading-relaxed">
-                    Tu centro de herramientas, licencias digitales y servicios técnicos
-                    especializados para talleres de telefonía móvil.
+                    Remotos, desbloqueo de red iPhone por operadoras extranjeras, venta de licencias
+                    y créditos, y asesorías técnicas GSM 1 a 1.
                   </p>
 
-                  <div className="pt-2">
+                  <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                     <button
                       type="button"
-                      onClick={() => navigateToSection('herramientas')}
+                      onClick={() => navigateToSection('servicios')}
                       className="inline-flex items-center gap-2.5 px-7 py-3.5 text-base font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy shadow-xl cursor-pointer"
                     >
-                      <span>Explorar herramientas</span>
+                      <span>Ver servicios y asesorías</span>
                       <ArrowRight className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateToSection('licencias')}
+                      className="inline-flex items-center gap-2 px-6 py-3.5 text-base font-semibold text-white bg-[#0E1028] hover:bg-[#171A3D] border border-white/15 rounded-xl transition-snappy cursor-pointer"
+                    >
+                      <span>Licencias y créditos</span>
                     </button>
                   </div>
                 </div>
@@ -949,8 +958,8 @@ export function ServisoftApp() {
                   </div>
                   <div className="relative z-10 bg-[#0E1028] border-t border-white/10 sm:border-t-0 sm:bg-transparent sm:bg-gradient-to-t sm:from-[#080914] sm:via-[#080914]/75 sm:to-transparent p-5 sm:p-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                     <p className="text-sm sm:text-lg font-semibold text-white max-w-2xl leading-relaxed">
-                      Software de diagnóstico, firmware verificado, activaciones originales y
-                      soporte directo con Hermes GSM.
+                      Licencias UnlockTool, TSM, Knox Wizard, Shell y Fenix, desbloqueo iPhone
+                      (T-Mobile/Sprint, AT&T, Freedom, Verizon, Claro Latam) y asesorías 1 a 1.
                     </p>
                     <button
                       type="button"
@@ -974,7 +983,7 @@ export function ServisoftApp() {
                   </h2>
                   <p className="text-base text-[#E5E7EB]/80">
                     Accede directamente al catálogo de herramientas, servicios autorizados,
-                    licencias o descargas Beta .1 sin salir de la aplicación.
+                    licencias o descargas v1.0.0 sin salir de la aplicación.
                   </p>
                 </div>
 
@@ -1241,11 +1250,11 @@ export function ServisoftApp() {
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
                   <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-[-0.03em]">
-                    Servicios técnicos especializados GSM
+                    Servicios GSM, desbloqueo iPhone y asesorías técnicas
                   </h1>
                   <p className="text-base text-[#E5E7EB]/80">
-                    Asistencia profesional para talleres y particulares en liberación, desbloqueo,
-                    restauración de sistema operativo, actualización de firmware y diagnóstico.
+                    Remotos, desbloqueo de red iPhone por operadoras extranjeras, liberación
+                    autorizada, asesorías técnicas 1 a 1 y soporte de laboratorio.
                   </p>
                 </div>
 
@@ -1261,6 +1270,65 @@ export function ServisoftApp() {
                 </div>
               </div>
 
+              {/* Destacados oficiales: Desbloqueo iPhone Extranjeras + Remotos y Asesorías 1 a 1 */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-[#0E1028] border border-white/12 rounded-2xl p-6 space-y-4">
+                  <div className="space-y-1">
+                    <h2 className="text-lg font-bold text-white">
+                      ¡Desbloqueo de Red iPhone por Operadoras Extranjeras!
+                    </h2>
+                    <p className="text-sm text-[#E5E7EB]/75">
+                      Libera tu iPhone para usarlo en cualquier compañía del mundo: T-Mobile /
+                      Sprint · AT&T · Freedom Mobile · Verizon · Claro Latam.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-white/10 text-sm">
+                    <div className="text-[#E5E7EB]/90">
+                      <span className="block font-semibold text-white">Úsalo con tu SIM local</span>
+                      <span className="text-[#E5E7EB]/65">Señal en cualquier país</span>
+                    </div>
+                    <div className="text-[#E5E7EB]/90">
+                      <span className="block font-semibold text-white">Mayor valor de reventa</span>
+                      <span className="text-[#E5E7EB]/65">Equipo libre de fábrica</span>
+                    </div>
+                    <div className="text-[#E5E7EB]/90">
+                      <span className="block font-semibold text-white">Funcionalidad total</span>
+                      <span className="text-[#E5E7EB]/65">Datos, llamadas y updates</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-[#0E1028] border border-white/12 rounded-2xl p-6 flex flex-col justify-between space-y-4">
+                  <div className="space-y-2">
+                    <h2 className="text-lg font-bold text-white">
+                      Asesorías Técnicas GSM 1 a 1 y Servicios Remotos
+                    </h2>
+                    <p className="text-sm text-[#E5E7EB]/75 leading-relaxed">
+                      Acompañamiento personalizado en vivo para técnicos y talleres: qué licencia o
+                      herramienta conviene adquirir, instalación de controladores USB, diagnóstico
+                      de fallos y atención remota segura.
+                    </p>
+                  </div>
+                  <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-sm text-[#E5E7EB]/80">
+                      Entrega de seguimiento por WhatsApp y correo
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const advisory = filteredServices.find(
+                          (s) => s.id === 'srv-asesorias-tecnicas'
+                        );
+                        if (advisory) setOrderItem(advisory);
+                      }}
+                      className="px-4 py-2 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-snappy whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Solicitar asesoría
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {filteredServices.map((srv) => (
                   <article
@@ -1273,6 +1341,13 @@ export function ServisoftApp() {
                       <p className="text-sm text-[#E5E7EB]/80 leading-relaxed">
                         {srv.description}
                       </p>
+                      {srv.features && srv.features.length > 0 && (
+                        <ul className="pt-3 border-t border-white/10 space-y-1.5 text-sm text-[#E5E7EB]/75 list-disc list-inside">
+                          {srv.features.map((feat) => (
+                            <li key={feat}>{feat}</li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
 
                     <div className="pt-4 border-t border-white/10 space-y-4">
@@ -1303,11 +1378,11 @@ export function ServisoftApp() {
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
                   <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-[-0.03em]">
-                    Licencias de software y servicios digitales
+                    Venta de licencias y recarga de créditos
                   </h1>
                   <p className="text-base text-[#E5E7EB]/80">
-                    Adquiere o renueva licencias originales, activaciones para cajas y dongles,
-                    créditos de servidor y suscripciones a esquemáticos.
+                    Para las mejores herramientas de servicio técnico y desbloqueo: UnlockTool, TSM
+                    Tool, Knox Wizard Tool, Shell Tool, Fenix Tool y muchas más.
                   </p>
                 </div>
 
@@ -1321,6 +1396,17 @@ export function ServisoftApp() {
                     <span>Gestionar precios en Panel Admin</span>
                   </button>
                 )}
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-white/10 rounded-xl overflow-hidden border border-white/10 text-sm">
+                <div className="bg-[#0E1028] p-4 font-semibold text-white">Entrega inmediata</div>
+                <div className="bg-[#0E1028] p-4 font-semibold text-white">Soporte técnico</div>
+                <div className="bg-[#0E1028] p-4 font-semibold text-white">
+                  Precios competitivos
+                </div>
+                <div className="bg-[#0E1028] p-4 font-semibold text-white">
+                  Métodos de pago seguros
+                </div>
               </div>
 
               <div
@@ -1373,6 +1459,13 @@ export function ServisoftApp() {
                       <p className="text-sm text-[#E5E7EB]/80 leading-relaxed">
                         {lic.description}
                       </p>
+                      {lic.features && lic.features.length > 0 && (
+                        <ul className="pt-3 border-t border-white/10 space-y-1.5 text-sm text-[#E5E7EB]/75 list-disc list-inside">
+                          {lic.features.map((feat) => (
+                            <li key={feat}>{feat}</li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
 
                     <div className="pt-4 border-t border-white/10 space-y-4">
@@ -1531,8 +1624,8 @@ export function ServisoftApp() {
                   Preguntas frecuentes
                 </h1>
                 <p className="text-base text-[#E5E7EB]/80">
-                  Resolvemos las dudas habituales sobre adquisición de licencias, descargas Beta
-                  .1, requisitos de liberación y canales de soporte.
+                  Resolvemos las dudas habituales sobre adquisición de licencias, descargas v1.0.0,
+                  requisitos de liberación y canales de soporte.
                 </p>
               </div>
 

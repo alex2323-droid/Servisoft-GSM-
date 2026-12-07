@@ -13,7 +13,7 @@ win:
     - target: nsis
       arch:
         - x64
-  artifactName: Servisoft-GSM-v0.1.0-beta.1-win64-setup.${ext}
+  artifactName: Servisoft-GSM-v1.0.0-win64-setup.${ext}
   icon: public/pwa-512x512.png
 nsis:
   oneClick: false
@@ -24,6 +24,6 @@ mac:
     - target: dmg
       arch:
         - universal
-  artifactName: Servisoft-GSM-v0.1.0-beta.1-macos-universal.${ext}
+  artifactName: Servisoft-GSM-v1.0.0-macos-universal.${ext}
   category: public.app-category.utilities
   icon: public/pwa-512x512.png

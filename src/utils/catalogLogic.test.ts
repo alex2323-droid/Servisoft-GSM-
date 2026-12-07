@@ -26,14 +26,32 @@ test('filterCatalogItems filters tools by category and search query accurately',
   assert.equal(searchDiag[0].id, 'tool-diag-bench');
 });
 
-test('filterCatalogItems returns all 9 services, 6 licenses, and 6 tutorials', () => {
+test('filterCatalogItems returns all 16 services, 11 licenses, and 6 tutorials including flyer offerings and advisories', () => {
   const services = filterCatalogItems(INITIAL_CATALOG_ITEMS, 'service', 'Todas', '');
   const licenses = filterCatalogItems(INITIAL_CATALOG_ITEMS, 'license', 'Todas', '');
   const tutorials = filterCatalogItems(INITIAL_CATALOG_ITEMS, 'tutorial', 'Todos', '');
 
-  assert.equal(services.length, 9);
-  assert.equal(licenses.length, 6);
+  assert.equal(services.length, 16);
+  assert.equal(licenses.length, 11);
   assert.equal(tutorials.length, 6);
+
+  const serviceTitles = services.map((s) => s.title).join(' | ');
+  for (const expected of [
+    'Asesorías Técnicas GSM 1 a 1',
+    'Servicios Remotos GSM Asistidos',
+    'T-Mobile / Sprint',
+    'AT&T',
+    'Freedom Mobile',
+    'Verizon',
+    'Claro Latam',
+  ]) {
+    assert.ok(serviceTitles.includes(expected), `Missing service offering: ${expected}`);
+  }
+
+  const licenseTitles = licenses.map((l) => l.title).join(' | ');
+  for (const expected of ['UnlockTool', 'TSM Tool', 'Knox Wizard Tool', 'Shell Tool', 'Fenix Tool']) {
+    assert.ok(licenseTitles.includes(expected), `Missing license tool: ${expected}`);
+  }
 });
 
 test('validateContactForm rejects empty or invalid inputs and requires ownership confirmation', () => {
@@ -125,7 +143,8 @@ test('validateOrionStoreManifest verifies all Orion Store GitHub requirements, V
   assert.equal(check.valid, true);
   assert.equal(check.errors.length, 0);
   assert.equal(ORION_STORE_MANIFEST.screenshots.length, 3);
-  assert.equal(ORION_STORE_MANIFEST.version, '0.1.0-beta.1');
+  assert.equal(ORION_STORE_MANIFEST.version, '1.0.0');
+  assert.equal(ORION_STORE_MANIFEST.versionCode, 200);
   assert.equal(ORION_STORE_MANIFEST.githubRepo, 'alex2323-droid/Servisoft-GSM-');
   assert.equal(ORION_STORE_MANIFEST.website, 'https://servisoft-gsm.vercel.app/');
 });
@@ -136,7 +155,7 @@ test('BETA_RELEASE_PACKAGES includes Android .apk, Windows .exe, Mac .dmg, and i
   for (const pkg of BETA_RELEASE_PACKAGES) {
     assert.ok(
       pkg.githubReleaseUrl.startsWith(
-        'https://github.com/alex2323-droid/Servisoft-GSM-/releases/download/v0.1.0-beta.1/'
+        'https://github.com/alex2323-droid/Servisoft-GSM-/releases/download/v1.0.0/'
       )
     );
   }
@@ -156,6 +175,8 @@ test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, real 
   const appsJson = JSON.parse(
     fs.readFileSync(path.join(root, 'public/orion-store/apps.json'), 'utf-8')
   );
+  assert.equal(appsJson[0].version, '1.0.0');
+  assert.equal(appsJson[0].versionCode, 200);
   assert.equal(appsJson[0].website, 'https://servisoft-gsm.vercel.app/');
   assert.equal(appsJson[0].screenshots.length, 3);
   assert.equal(Object.keys(appsJson[0].legal).length, 11);
@@ -177,9 +198,13 @@ test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, real 
     assert.ok(fs.existsSync(path.join(root, 'docs/legal', file)), `Missing legal doc: ${file}`);
   }
 
-  // Ensure fake 665-byte stub binaries are completely removed
+  // Ensure v1.0.0 mobileconfig exists and fake stub binaries do not exist
+  assert.ok(
+    fs.existsSync(path.join(root, 'public/releases/v1.0.0/Servisoft-GSM-v1.0.0-iPhone-WebClip.mobileconfig')),
+    'Missing v1.0.0 iPhone mobileconfig'
+  );
   for (const pkg of BETA_RELEASE_PACKAGES) {
-    const stubPath = path.join(root, 'public/releases/v0.1.0-beta.1', pkg.fileName);
+    const stubPath = path.join(root, 'public/releases/v1.0.0', pkg.fileName);
     assert.equal(fs.existsSync(stubPath), false, `Fake stub should not exist: ${pkg.fileName}`);
   }
 
@@ -235,9 +260,9 @@ test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, real 
     false,
     'AuthModal must not show designated admin hint'
   );
-  const serverSrc = fs.readFileSync(path.join(root, 'server.ts'), 'utf-8');
+  const apiSrc = fs.readFileSync(path.join(root, 'src/server/createApiApp.ts'), 'utf-8');
   assert.equal(
-    serverSrc.includes('adminUsername: ADMIN_USERNAME'),
+    apiSrc.includes('adminUsername: ADMIN_USERNAME'),
     false,
     '/api/auth/status must not expose adminUsername'
   );
@@ -245,7 +270,81 @@ test('GitHub & Orion Store deliverables (README, apps.json, 10 legal docs, real 
     const content = fs.readFileSync(path.join(root, 'docs/legal', file), 'utf-8');
     assert.equal(content.includes('ServisoftGSM'), false, `Legal doc ${file} must not leak admin username`);
   }
+
+  // Verify Vercel serverless deployment files exist and route /api/* cleanly
+  assert.ok(fs.existsSync(path.join(root, 'api/index.ts')), 'Missing Vercel entry api/index.ts');
+  const vercelConfig = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf-8'));
+  assert.ok(
+    Array.isArray(vercelConfig.rewrites) &&
+      vercelConfig.rewrites.some(
+        (r: { source?: string; destination?: string }) =>
+          r.source === '/api/(.*)' && r.destination === '/api/index'
+      )
+  );
 });
+
+test('createApiApp handles health, user registration/login, catalog, and clean API error responses', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { createApiApp } = await import('../server/createApiApp');
+
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'servisoft-api-test-'));
+  const app = createApiApp(tempRoot);
+  const server = http.createServer(app);
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const address = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const healthJson = (await healthRes.json()) as { status: string };
+    assert.equal(healthJson.status, 'ok');
+
+    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'tecnico_demo', password: 'Password2026!' }),
+    });
+    assert.equal(regRes.status, 201);
+    const regJson = (await regRes.json()) as { token: string; user: { username: string; role: string } };
+    assert.ok(regJson.token);
+    assert.equal(regJson.user.username, 'tecnico_demo');
+    assert.equal(regJson.user.role, 'user');
+
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'tecnico_demo', password: 'Password2026!' }),
+    });
+    assert.equal(loginRes.status, 200);
+    const loginJson = (await loginRes.json()) as { token: string; user: { username: string } };
+    assert.ok(loginJson.token);
+    assert.equal(loginJson.user.username, 'tecnico_demo');
+
+    const meRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${loginJson.token}` },
+    });
+    assert.equal(meRes.status, 200);
+
+    const catalogRes = await fetch(`${baseUrl}/api/catalog`);
+    assert.equal(catalogRes.status, 200);
+    const catalogJson = (await catalogRes.json()) as { catalogItems: unknown[] };
+    assert.ok(Array.isArray(catalogJson.catalogItems) && catalogJson.catalogItems.length > 0);
+
+    const notFoundRes = await fetch(`${baseUrl}/api/non-existent-route`);
+    assert.equal(notFoundRes.status, 404);
+    const notFoundJson = (await notFoundRes.json()) as { error: string };
+    assert.ok(notFoundJson.error);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
 
 
 
