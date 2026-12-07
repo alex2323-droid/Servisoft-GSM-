@@ -278,3 +278,188 @@ test('Dirty Dozen #12: Value Poisoning on CatalogItem update returns PERMISSION_
     'PERMISSION_DENIED'
   );
 });
+
+function isValidServiceOrder(data: Record<string, unknown>): boolean {
+  const keys = [
+    'ownerId', 'reference', 'itemId', 'itemTitle', 'itemType',
+    'priceLabel', 'customerWhatsApp', 'customerEmail',
+    'deviceOrSerial', 'notes', 'ownershipConfirmed',
+    'status', 'createdAt', 'updatedAt',
+  ];
+  if (!hasExactKeys(data, keys)) return false;
+  return (
+    isValidId(data.ownerId) &&
+    typeof data.reference === 'string' &&
+    data.reference.length >= 4 &&
+    data.reference.length <= 40 &&
+    /^[A-Z0-9\-]+$/.test(data.reference) &&
+    isValidId(data.itemId) &&
+    typeof data.itemId === 'string' &&
+    data.itemId.length <= 120 &&
+    typeof data.itemTitle === 'string' &&
+    data.itemTitle.length >= 2 &&
+    data.itemTitle.length <= 140 &&
+    typeof data.itemType === 'string' &&
+    ['tool', 'service', 'license', 'tutorial'].includes(data.itemType) &&
+    typeof data.priceLabel === 'string' &&
+    data.priceLabel.length >= 1 &&
+    data.priceLabel.length <= 80 &&
+    typeof data.customerWhatsApp === 'string' &&
+    data.customerWhatsApp.length >= 7 &&
+    data.customerWhatsApp.length <= 30 &&
+    typeof data.customerEmail === 'string' &&
+    data.customerEmail.length >= 5 &&
+    data.customerEmail.length <= 120 &&
+    typeof data.deviceOrSerial === 'string' &&
+    data.deviceOrSerial.length <= 120 &&
+    typeof data.notes === 'string' &&
+    data.notes.length <= 600 &&
+    data.ownershipConfirmed === true &&
+    typeof data.status === 'string' &&
+    ['pending', 'in_progress', 'delivered', 'cancelled'].includes(data.status) &&
+    typeof data.createdAt === 'string' &&
+    typeof data.updatedAt === 'string'
+  );
+}
+
+function evaluateCreateServiceOrder(
+  auth: AuthContext | null,
+  orderId: string,
+  incoming: Record<string, unknown>
+): 'ALLOW' | 'PERMISSION_DENIED' {
+  const allowed =
+    isVerifiedUser(auth) &&
+    isValidId(orderId) &&
+    isValidServiceOrder(incoming) &&
+    auth !== null &&
+    incoming.ownerId === auth.uid &&
+    incoming.status === 'pending' &&
+    incoming.createdAt === REQUEST_TIME &&
+    incoming.updatedAt === REQUEST_TIME;
+  return allowed ? 'ALLOW' : 'PERMISSION_DENIED';
+}
+
+function evaluateGetServiceOrder(
+  auth: AuthContext | null,
+  adminUids: Set<string>,
+  orderId: string,
+  existing: Record<string, unknown>
+): 'ALLOW' | 'PERMISSION_DENIED' {
+  const allowed =
+    isVerifiedUser(auth) &&
+    isValidId(orderId) &&
+    auth !== null &&
+    (existing.ownerId === auth.uid || isAdmin(auth, adminUids));
+  return allowed ? 'ALLOW' : 'PERMISSION_DENIED';
+}
+
+function evaluateUpdateServiceOrder(
+  auth: AuthContext | null,
+  adminUids: Set<string>,
+  orderId: string,
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>
+): 'ALLOW' | 'PERMISSION_DENIED' {
+  const affectedKeys = Object.keys(incoming).filter((k) => incoming[k] !== existing[k]);
+  const ownerEdit =
+    auth !== null &&
+    existing.ownerId === auth.uid &&
+    existing.status === 'pending' &&
+    incoming.status === existing.status &&
+    affectedKeys.every((k) => ['notes', 'deviceOrSerial', 'updatedAt'].includes(k));
+  const ownerCancel =
+    auth !== null &&
+    existing.ownerId === auth.uid &&
+    existing.status === 'pending' &&
+    incoming.status === 'cancelled' &&
+    affectedKeys.every((k) => ['status', 'updatedAt'].includes(k));
+  const adminStatus =
+    isAdmin(auth, adminUids) &&
+    affectedKeys.every((k) => ['status', 'updatedAt'].includes(k));
+
+  const allowed =
+    isVerifiedUser(auth) &&
+    isValidId(orderId) &&
+    isValidServiceOrder(incoming) &&
+    incoming.ownerId === existing.ownerId &&
+    incoming.reference === existing.reference &&
+    incoming.itemId === existing.itemId &&
+    incoming.createdAt === existing.createdAt &&
+    incoming.updatedAt === REQUEST_TIME &&
+    ((existing.status !== 'delivered' && existing.status !== 'cancelled') ||
+      isAdmin(auth, adminUids)) &&
+    (ownerEdit || ownerCancel || adminStatus);
+
+  return allowed ? 'ALLOW' : 'PERMISSION_DENIED';
+}
+
+const validOrderBase = {
+  ownerId: 'user_A',
+  reference: 'SG-2026-AB12CD',
+  itemId: 'lic-unlocktool',
+  itemTitle: 'UnlockTool — Licencia Digital',
+  itemType: 'license',
+  priceLabel: 'Consultar tarifa',
+  customerWhatsApp: '+52 55 1234 5678',
+  customerEmail: 'cliente@taller-gsm.com',
+  deviceOrSerial: 'SN-482910',
+  notes: 'Activar durante horario laboral.',
+  ownershipConfirmed: true,
+  status: 'pending',
+  createdAt: REQUEST_TIME,
+  updatedAt: REQUEST_TIME,
+};
+
+test('ServiceOrder: valid owner create, owner read, owner cancel, and admin status update succeed; adversarial writes fail', () => {
+  assert.equal(evaluateCreateServiceOrder(verifiedUserA, 'ord_2026_1', validOrderBase), 'ALLOW');
+  assert.equal(evaluateGetServiceOrder(verifiedUserA, adminSet, 'ord_2026_1', validOrderBase), 'ALLOW');
+  assert.equal(evaluateGetServiceOrder(verifiedUserB, adminSet, 'ord_2026_1', validOrderBase), 'PERMISSION_DENIED');
+  assert.equal(
+    evaluateCreateServiceOrder(verifiedUserA, 'ord_2026_2', { ...validOrderBase, status: 'delivered' }),
+    'PERMISSION_DENIED'
+  );
+  assert.equal(
+    evaluateCreateServiceOrder(verifiedUserA, 'ord_2026_3', { ...validOrderBase, ghostField: true }),
+    'PERMISSION_DENIED'
+  );
+  assert.equal(
+    evaluateUpdateServiceOrder(
+      verifiedUserA,
+      adminSet,
+      'ord_2026_1',
+      validOrderBase,
+      { ...validOrderBase, status: 'delivered' }
+    ),
+    'PERMISSION_DENIED'
+  );
+  assert.equal(
+    evaluateUpdateServiceOrder(
+      verifiedUserA,
+      adminSet,
+      'ord_2026_1',
+      validOrderBase,
+      { ...validOrderBase, status: 'cancelled' }
+    ),
+    'ALLOW'
+  );
+  assert.equal(
+    evaluateUpdateServiceOrder(
+      verifiedAdmin,
+      adminSet,
+      'ord_2026_1',
+      validOrderBase,
+      { ...validOrderBase, status: 'delivered' }
+    ),
+    'ALLOW'
+  );
+  assert.equal(
+    evaluateUpdateServiceOrder(
+      verifiedUserA,
+      adminSet,
+      'ord_2026_1',
+      { ...validOrderBase, status: 'delivered' },
+      { ...validOrderBase, status: 'delivered', notes: 'Intento tras entrega' }
+    ),
+    'PERMISSION_DENIED'
+  );
+});

@@ -6,6 +6,14 @@ interface ErrorBoundaryState {
   errorMessage: string;
 }
 
+function sanitizeUserErrorMessage(rawMessage: string): string {
+  const cleaned = (rawMessage || '').trim();
+  if (!cleaned || /gemini|api_key|\bapi\b|http|fetch|firestore/i.test(cleaned)) {
+    return 'Ocurrió un inconveniente temporal al procesar la solicitud. Pulsa en reintentar para continuar.';
+  }
+  return cleaned;
+}
+
 export class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
   ErrorBoundaryState
@@ -18,7 +26,7 @@ export class ErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: error.message || 'Error inesperado en la aplicación.',
+      errorMessage: sanitizeUserErrorMessage(error.message || ''),
     };
   }
 
@@ -35,12 +43,9 @@ export class ErrorBoundary extends React.Component<
               <AlertTriangle className="w-6 h-6 text-[#3535D9] shrink-0" />
               <h2 className="text-lg font-bold">Aviso del Sistema Servisoft GSM</h2>
             </div>
-            <p className="text-sm text-[#E5E7EB]/80 leading-relaxed break-words">
-              Se ha detectado una excepción al procesar la solicitud o verificar permisos:
-            </p>
-            <pre className="text-xs font-mono-tabular bg-[#080914] border border-white/10 rounded-lg p-3 overflow-x-auto text-[#E5E7EB]">
+            <p className="text-sm text-[#E5E7EB]/85 leading-relaxed break-words">
               {this.state.errorMessage}
-            </pre>
+            </p>
             <button
               type="button"
               onClick={() => this.setState({ hasError: false, errorMessage: '' })}

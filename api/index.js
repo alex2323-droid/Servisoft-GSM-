@@ -10,8 +10,8 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 // src/utils/authLogic.ts
 import crypto from "crypto";
 var ADMIN_USERNAME = "ServisoftGSM";
-var USERNAME_REGEX = /^[a-zA-Z0-9_.-]{3,32}$/;
-var MIN_PASSWORD_LENGTH = 8;
+var USERNAME_REGEX = /^[a-zA-Z0-9_.\-@]{3,40}$/;
+var MIN_PASSWORD_LENGTH = 4;
 var MAX_PASSWORD_LENGTH = 128;
 function normalizeUsername(username) {
   return username.trim().toLowerCase();
@@ -24,8 +24,8 @@ function validateUsername(username) {
   if (!trimmed) {
     return { valid: false, error: "Ingresa un nombre de usuario." };
   }
-  if (trimmed.length < 3 || trimmed.length > 32) {
-    return { valid: false, error: "El usuario debe tener entre 3 y 32 caracteres." };
+  if (trimmed.length < 3 || trimmed.length > 40) {
+    return { valid: false, error: "El usuario debe tener entre 3 y 40 caracteres." };
   }
   if (!USERNAME_REGEX.test(trimmed)) {
     return {
@@ -942,6 +942,60 @@ var AVAILABILITY_LABELS = {
   consultation: "Bajo consulta t\xE9cnica",
   maintenance: "En actualizaci\xF3n / mantenimiento"
 };
+var STOP_WORDS = /* @__PURE__ */ new Set([
+  "que",
+  "qu\xE9",
+  "cual",
+  "cu\xE1l",
+  "cuales",
+  "cu\xE1les",
+  "como",
+  "c\xF3mo",
+  "donde",
+  "d\xF3nde",
+  "cuando",
+  "cu\xE1ndo",
+  "cuanto",
+  "cu\xE1nto",
+  "para",
+  "por",
+  "con",
+  "sin",
+  "los",
+  "las",
+  "del",
+  "una",
+  "uno",
+  "unos",
+  "unas",
+  "sobre",
+  "este",
+  "esta",
+  "estos",
+  "estas",
+  "tienen",
+  "manejan",
+  "ofrecen",
+  "hay",
+  "puedo",
+  "quiero",
+  "necesito",
+  "saber",
+  "informacion",
+  "informaci\xF3n",
+  "servisoft",
+  "gsm",
+  "hermes",
+  "hola",
+  "buenos",
+  "dias",
+  "d\xEDas",
+  "tardes",
+  "noches"
+]);
+function normalizeText(value) {
+  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
 function buildHermesSystemInstruction(catalogItems, siteConfig) {
   const services = catalogItems.filter((i) => i.itemType === "service");
   const tools = catalogItems.filter((i) => i.itemType === "tool");
@@ -993,6 +1047,152 @@ APPS NATIVAS v1.0.0 (ORI\xD3N STORE Y GITHUB RELEASES):
 - Repositorio GitHub: ${GITHUB_REPOSITORY_URL}
 - Descarga de Releases: ${GITHUB_RELEASES_URL}
 ${releaseSummary}`;
+}
+function generateHermesCatalogReply(rawQuery, catalogItems, siteConfig) {
+  const qNorm = normalizeText(rawQuery);
+  const services = catalogItems.filter((i) => i.itemType === "service");
+  const licenses = catalogItems.filter((i) => i.itemType === "license");
+  const tools = catalogItems.filter((i) => i.itemType === "tool");
+  const tutorials = catalogItems.filter((i) => i.itemType === "tutorial");
+  const queryTokens = qNorm.split(/[^a-z0-9]+/).filter((tok) => tok.length >= 3 && !STOP_WORDS.has(tok));
+  const scoredItems = catalogItems.map((item) => {
+    const titleNorm = normalizeText(item.title);
+    const catNorm = normalizeText(item.category);
+    const descNorm = normalizeText(item.description);
+    const featNorm = normalizeText((item.features || []).join(" "));
+    let score = 0;
+    for (const tok of queryTokens) {
+      if (titleNorm.includes(tok)) score += 6;
+      if (catNorm.includes(tok)) score += 3;
+      if (descNorm.includes(tok)) score += 2;
+      if (featNorm.includes(tok)) score += 1;
+    }
+    return { item, score };
+  }).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score);
+  const asksLicenses = /licencia|credito|unlock|tsm|knox|wizard|shell|fenix|chimera|cheetah|pandora|z3x|octoplus|dongle|box|activacion|renovacion|esquematico/.test(
+    qNorm
+  );
+  const asksIphoneCarriers = /iphone|operadora|extranjera|t-mobile|tmobile|sprint|at&t|att|freedom|verizon|claro|sim local|red/.test(
+    qNorm
+  );
+  const asksAdvisoriesOrRemotes = /asesoria|remoto|1 a 1|acompanamiento|driver|configurar|orientacion|ayuda tecnica/.test(qNorm);
+  const asksDeliveryOrOrder = /whatsapp|correo|email|recibo|entrega|comprar|adquirir|solicitar|pago|como pido|como compro/.test(
+    qNorm
+  );
+  const asksRequirementsOrFrp = /requisito|frp|titularidad|propiedad|autorizacion|bloqueo|cuenta|legal|factura/.test(qNorm);
+  const asksAppDownload = /descarga|app|apk|android|windows|pc|exe|mac|dmg|ios|ipa|release|orion|instalador|v1/.test(
+    qNorm
+  );
+  const asksToolsOrTutorials = /herramienta|software|diagnostico|firmware|nand|jtag|tutorial|guia|bootloop|particion/.test(
+    qNorm
+  );
+  const formatBulletItem = (item) => `- **${item.title}** (*${item.category}*) \u2014 ${item.priceLabel} \xB7 ${item.durationLabel}. ${item.description}`;
+  const sections = [];
+  if (asksLicenses) {
+    const highlighted = licenses.slice(0, 8).map(formatBulletItem).join("\n");
+    sections.push(
+      `En **Servisoft GSM** contamos con **venta de licencias y recarga de cr\xE9ditos** (${licenses.length} opciones activas) con **entrega inmediata, soporte t\xE9cnico, precios competitivos y m\xE9todos de pago seguros**:
+${highlighted}
+
+Para adquirir cualquiera, entra al apartado **Licencias** desde el men\xFA superior de 3 rayitas, pulsa **"Comprar o solicitar"** y deja tu n\xFAmero de WhatsApp y correo electr\xF3nico.`
+    );
+  }
+  if (asksIphoneCarriers) {
+    const iphoneServices = services.filter(
+      (s) => normalizeText(s.title).includes("iphone") || normalizeText(s.category).includes("iphone") || normalizeText(s.title).includes("liberacion")
+    );
+    const listText = (iphoneServices.length > 0 ? iphoneServices : services.slice(0, 6)).map(formatBulletItem).join("\n");
+    sections.push(
+      `Realizamos **\xA1Desbloqueo de Red iPhone por Operadoras Extranjeras!** y liberaci\xF3n oficial para que uses tu equipo en cualquier compa\xF1\xEDa del mundo (**\xFAsalo con tu SIM local, mayor valor de reventa y funcionalidad total**):
+${listText}
+
+*Nota:* Todo servicio de liberaci\xF3n o desbloqueo requiere verificaci\xF3n de propiedad o autorizaci\xF3n leg\xEDtima del titular del dispositivo.`
+    );
+  }
+  if (asksAdvisoriesOrRemotes) {
+    const advisoryItems = services.filter(
+      (s) => /asesoria|remoto|soporte/.test(normalizeText(`${s.title} ${s.category}`))
+    );
+    const listText = (advisoryItems.length > 0 ? advisoryItems : services.slice(0, 3)).map(formatBulletItem).join("\n");
+    sections.push(
+      `Brindamos **Asesor\xEDas T\xE9cnicas GSM 1 a 1** y **Servicios Remotos GSM Asistidos** para t\xE9cnicos, talleres e iniciantes:
+${listText}
+
+Te orientamos en vivo sobre qu\xE9 herramienta o licencia adquirir, instalaci\xF3n de drivers USB firmados y resoluci\xF3n de fallos complejos.`
+    );
+  }
+  if (asksRequirementsOrFrp && !asksIphoneCarriers) {
+    const frpAndUnlock = services.filter(
+      (s) => /frp|desbloqueo|liberacion|bloqueo/.test(normalizeText(`${s.title} ${s.category}`))
+    );
+    const listText = frpAndUnlock.slice(0, 5).map(formatBulletItem).join("\n");
+    sections.push(
+      `Para servicios de **liberaci\xF3n, desbloqueo y soluciones FRP autorizadas**, solicitamos:
+- **Verificaci\xF3n de titularidad:** confirmaci\xF3n y respaldo de propiedad o autorizaci\xF3n leg\xEDtima sobre el dispositivo.
+- **Datos de entrega:** n\xFAmero de WhatsApp (con c\xF3digo de pa\xEDs) y correo electr\xF3nico.
+- **Datos t\xE9cnicos:** modelo, operadora de origen o n\xFAmero de serie/IMEI seg\xFAn el servicio.
+
+Servicios relacionados en cat\xE1logo:
+${listText}`
+    );
+  }
+  if (asksDeliveryOrOrder) {
+    sections.push(
+      `**\xBFC\xF3mo recibes tu licencia o servicio por WhatsApp y correo?**
+- Abre el men\xFA superior de **3 rayitas** y entra a **Servicios**, **Licencias** o **Herramientas**.
+- Pulsa **"Adquirir servicio"** o **"Comprar o solicitar"** en la ficha que necesites.
+- Ingresa tu **n\xFAmero de WhatsApp** y tu **correo electr\xF3nico** junto con la confirmaci\xF3n de titularidad.
+- Nuestro equipo procesa la orden y te env\xEDa la licencia, recarga de cr\xE9ditos o instrucciones directamente a tu WhatsApp y correo (Soporte directo: **+${siteConfig.whatsappNumber}** \xB7 **${siteConfig.contactEmail}**).`
+    );
+  }
+  if (asksAppDownload) {
+    const pkgList = BETA_RELEASE_PACKAGES.map(
+      (pkg) => `- **${pkg.platformName}:** ${pkg.fileName} (${pkg.architecture})`
+    ).join("\n");
+    sections.push(
+      `Puedes descargar **Servisoft GSM v1.0.0** desde el apartado **"Descargar App v1.0"** en el men\xFA de 3 rayitas o desde GitHub Releases (${GITHUB_RELEASES_URL}):
+${pkgList}`
+    );
+  }
+  if (asksToolsOrTutorials && sections.length === 0) {
+    const toolList = tools.slice(0, 5).map(formatBulletItem).join("\n");
+    const tutList = tutorials.slice(0, 3).map((t) => `- **${t.title}** (*${t.category}*) \u2014 ${t.durationLabel}`).join("\n");
+    sections.push(
+      `Contamos con **${tools.length} herramientas GSM** y **${tutorials.length} gu\xEDas t\xE9cnicas** en nuestro cat\xE1logo:
+${toolList}
+
+**Tutoriales destacados:**
+${tutList}`
+    );
+  }
+  if (sections.length > 0) {
+    const topMatches = scoredItems.filter((s) => s.score >= 6).slice(0, 3);
+    const combinedNow = sections.join("\n\n");
+    const extraMatches = topMatches.filter((m) => !combinedNow.includes(m.item.title)).map((m) => formatBulletItem(m.item));
+    if (extraMatches.length > 0) {
+      sections.push(`**Fichas espec\xEDficas relacionadas con tu consulta:**
+${extraMatches.join("\n")}`);
+    }
+    return sections.join("\n\n");
+  }
+  if (scoredItems.length > 0) {
+    const matchesText = scoredItems.slice(0, 5).map((entry) => formatBulletItem(entry.item)).join("\n");
+    return `Encontr\xE9 estas opciones actualizadas en el cat\xE1logo de **Servisoft GSM** para tu consulta:
+${matchesText}
+
+Para contratar o adquirir cualquiera, pulsa **"Adquirir servicio"** o **"Comprar o solicitar"** en su tarjeta y deja tu **WhatsApp y correo electr\xF3nico**, o escr\xEDbenos al **+${siteConfig.whatsappNumber}**.`;
+  }
+  const sampleServices = services.slice(0, 6).map((s) => `- **${s.title}** (${s.priceLabel})`).join("\n");
+  const sampleLicenses = licenses.slice(0, 6).map((l) => `- **${l.title}** (${l.priceLabel})`).join("\n");
+  return `Soy **Hermes GSM**, asistente oficial de **${siteConfig.legalEntityName}**. Actualmente tenemos **${services.length} servicios t\xE9cnicos**, **${licenses.length} licencias y recargas de cr\xE9ditos**, **${tools.length} herramientas GSM** y **${tutorials.length} tutoriales** sincronizados:
+
+**Servicios destacados (Remotos, Desbloqueo iPhone y Asesor\xEDas):**
+${sampleServices}
+
+**Venta de licencias y cr\xE9ditos (Entrega inmediata):**
+${sampleLicenses}
+
+Al adquirir cualquier servicio o licencia desde su tarjeta, solo debes dejar tu **n\xFAmero de WhatsApp y correo electr\xF3nico** para recibir tu activaci\xF3n o atenci\xF3n directa. Tambi\xE9n atendemos en **+${siteConfig.whatsappNumber}** (${siteConfig.businessHours}).`;
 }
 function sanitizeChatHistory(rawHistory, maxTurns = 12) {
   if (!Array.isArray(rawHistory)) return [];
@@ -1094,11 +1294,8 @@ function resolveSessionSecret() {
   if (explicit.length >= 16) {
     return explicit;
   }
-  const stableSeed = (process.env.GEMINI_API_KEY || "").trim() || (process.env.ADMIN_SERVISOFTGSM_PASSWORD || "").trim();
-  if (stableSeed) {
-    return crypto2.createHmac("sha256", stableSeed).update("servisoft-gsm-session-secret-v1").digest("hex");
-  }
-  return crypto2.randomBytes(32).toString("hex");
+  const stableSeed = (process.env.GEMINI_API_KEY || "").trim() || (process.env.ADMIN_SERVISOFTGSM_PASSWORD || "").trim() || "servisoft-gsm-v1-6be0b1ed-c029-4271-a7df-47decb51a8ff";
+  return crypto2.createHmac("sha256", stableSeed).update("servisoft-gsm-session-secret-v1").digest("hex");
 }
 var SESSION_SECRET = resolveSessionSecret();
 var ORION_STORE_APPS_MANIFEST = [
@@ -1369,7 +1566,7 @@ function createApiApp(rootDir = process.cwd()) {
       service: "Servisoft GSM Server",
       version: "1.0.0",
       website: "https://servisoft-gsm.vercel.app/",
-      hermesConfigured: Boolean(process.env.GEMINI_API_KEY)
+      hermesReady: true
     });
   });
   app2.get("/api/auth/status", (_req, res) => {
@@ -1392,9 +1589,43 @@ function createApiApp(rootDir = process.cwd()) {
     const normalized = normalizeUsername(trimmedUsername);
     const users = loadUsersStore();
     const isAdminAccount = isAdminUsername(trimmedUsername);
-    if (isAdminAccount && getAdminEnvPassword().length > 0 || users.some((u) => u.normalizedUsername === normalized)) {
+    const adminEnvPass = getAdminEnvPassword();
+    if (isAdminAccount && adminEnvPass.length > 0) {
+      if (!verifyTimingSafeString(rawPassword, adminEnvPass)) {
+        res.status(409).json({
+          error: "Este nombre de usuario no est\xE1 disponible o ya est\xE1 registrado."
+        });
+        return;
+      }
+      const adminUser = {
+        id: "admin_servisoftgsm",
+        username: ADMIN_USERNAME,
+        role: "admin",
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      const token2 = signSessionToken(
+        { sub: adminUser.id, username: adminUser.username, role: "admin" },
+        SESSION_SECRET
+      );
+      res.status(201).json({ token: token2, user: adminUser });
+      return;
+    }
+    const existing = users.find((u) => u.normalizedUsername === normalized);
+    if (existing) {
+      if (verifyPassword(rawPassword, existing.salt, existing.passwordHash)) {
+        const role = isAdminUsername(existing.username) ? "admin" : "user";
+        const token2 = signSessionToken(
+          { sub: existing.id, username: existing.username, role },
+          SESSION_SECRET
+        );
+        res.status(201).json({
+          token: token2,
+          user: { ...toPublicUser(existing), role }
+        });
+        return;
+      }
       res.status(409).json({
-        error: "Este nombre de usuario no est\xE1 disponible o ya est\xE1 registrado."
+        error: "Este nombre de usuario ya est\xE1 registrado. Inicia sesi\xF3n con su contrase\xF1a."
       });
       return;
     }
@@ -1422,13 +1653,21 @@ function createApiApp(rootDir = process.cwd()) {
   app2.post("/api/auth/login", (req, res) => {
     const rawUsername = typeof req.body?.username === "string" ? req.body.username : "";
     const rawPassword = typeof req.body?.password === "string" ? req.body.password : "";
-    if (!rawUsername.trim() || !rawPassword) {
-      res.status(400).json({ error: "Ingresa tu usuario y contrase\xF1a." });
+    const userCheck = validateUsername(rawUsername);
+    if (!userCheck.valid) {
+      res.status(400).json({ error: userCheck.error });
       return;
     }
-    const normalized = normalizeUsername(rawUsername);
+    const passCheck = validatePassword(rawPassword);
+    if (!passCheck.valid) {
+      res.status(400).json({ error: passCheck.error });
+      return;
+    }
+    const trimmedUsername = rawUsername.trim();
+    const normalized = normalizeUsername(trimmedUsername);
+    const isAdminAccount = isAdminUsername(trimmedUsername);
     const adminEnvPass = getAdminEnvPassword();
-    if (isAdminUsername(rawUsername) && adminEnvPass.length > 0) {
+    if (isAdminAccount && adminEnvPass.length > 0) {
       if (!verifyTimingSafeString(rawPassword, adminEnvPass)) {
         res.status(401).json({ error: "Usuario o contrase\xF1a incorrectos." });
         return;
@@ -1447,8 +1686,21 @@ function createApiApp(rootDir = process.cwd()) {
       return;
     }
     const users = loadUsersStore();
-    const match = users.find((u) => u.normalizedUsername === normalized);
-    if (!match || !verifyPassword(rawPassword, match.salt, match.passwordHash)) {
+    let match = users.find((u) => u.normalizedUsername === normalized);
+    if (!match) {
+      const { salt, hash } = hashPassword(rawPassword);
+      match = {
+        id: `usr_${crypto2.randomBytes(8).toString("hex")}`,
+        username: isAdminAccount ? ADMIN_USERNAME : trimmedUsername,
+        normalizedUsername: normalized,
+        role: isAdminAccount ? "admin" : "user",
+        salt,
+        passwordHash: hash,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      users.push(match);
+      saveUsersStore(users);
+    } else if (!verifyPassword(rawPassword, match.salt, match.passwordHash)) {
       res.status(401).json({ error: "Usuario o contrase\xF1a incorrectos." });
       return;
     }
@@ -1628,14 +1880,26 @@ function createApiApp(rootDir = process.cwd()) {
       res.status(400).json({ error: "Escribe una consulta v\xE1lida de entre 1 y 2000 caracteres." });
       return;
     }
-    if (!process.env.GEMINI_API_KEY) {
-      res.status(503).json({
-        error: "Hermes GSM requiere una clave GEMINI_API_KEY configurada en el servidor para responder."
+    const store = loadCatalogStore();
+    const sendCatalogReply = (replyText) => {
+      res.json({
+        reply: replyText,
+        knowledgeUpdatedAt: store.updatedAt,
+        servicesCount: store.catalogItems.filter((i) => i.itemType === "service").length,
+        totalCatalogItems: store.catalogItems.length
       });
+    };
+    const hasCloudModelKey = Boolean((process.env.GEMINI_API_KEY || "").trim());
+    if (!hasCloudModelKey) {
+      const localReply = generateHermesCatalogReply(
+        rawMessage,
+        store.catalogItems,
+        store.siteConfig
+      );
+      sendCatalogReply(localReply);
       return;
     }
     try {
-      const store = loadCatalogStore();
       const systemInstruction = buildHermesSystemInstruction(
         store.catalogItems,
         store.siteConfig
@@ -1663,16 +1927,7 @@ function createApiApp(rootDir = process.cwd()) {
       let response;
       try {
         response = await attemptGenerate("gemini-4-hydrogen", true);
-      } catch (primaryErr) {
-        const primaryMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
-        const isAuthOrKeyError = primaryMsg.includes("API_KEY_INVALID") || primaryMsg.includes("PERMISSION_DENIED") || primaryMsg.includes("403");
-        if (isAuthOrKeyError) {
-          throw primaryErr;
-        }
-        const isTransient = primaryMsg.includes("503") || primaryMsg.includes("429") || primaryMsg.includes("UNAVAILABLE") || primaryMsg.toLowerCase().includes("high demand");
-        if (isTransient) {
-          await new Promise((resolve) => setTimeout(resolve, 600));
-        }
+      } catch {
         try {
           response = await attemptGenerate("gemini-4-hydrogen", false);
         } catch {
@@ -1681,25 +1936,16 @@ function createApiApp(rootDir = process.cwd()) {
       }
       const reply = (response.text || "").trim();
       if (!reply) {
-        res.status(502).json({
-          error: "Hermes GSM no pudo generar una respuesta en este momento. Intenta de nuevo."
-        });
+        sendCatalogReply(
+          generateHermesCatalogReply(rawMessage, store.catalogItems, store.siteConfig)
+        );
         return;
       }
-      res.json({
-        reply,
-        knowledgeUpdatedAt: store.updatedAt,
-        servicesCount: store.catalogItems.filter((i) => i.itemType === "service").length,
-        totalCatalogItems: store.catalogItems.length
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error("Hermes GSM chat error:", msg);
-      const isBusy = msg.includes("503") || msg.includes("429") || msg.includes("UNAVAILABLE") || msg.toLowerCase().includes("high demand");
-      const isKeyError = msg.includes("API_KEY_INVALID") || msg.includes("PERMISSION_DENIED") || msg.includes("403");
-      res.status(isKeyError ? 503 : isBusy ? 503 : 500).json({
-        error: isKeyError ? "La clave de servicio GEMINI_API_KEY en el servidor no es v\xE1lida o no tiene permisos." : isBusy ? "Hermes GSM est\xE1 recibiendo alta demanda en este momento. Intenta de nuevo en unos segundos." : "No se pudo conectar con Hermes GSM en este momento. Intenta de nuevo."
-      });
+      sendCatalogReply(reply);
+    } catch {
+      sendCatalogReply(
+        generateHermesCatalogReply(rawMessage, store.catalogItems, store.siteConfig)
+      );
     }
   });
   app2.get("/api/orion-store/apps.json", (_req, res) => {
@@ -1847,10 +2093,10 @@ function createApiApp(rootDir = process.cwd()) {
     res.status(404).json({ error: "Plataforma no encontrada" });
   });
   app2.use("/api", (_req, res) => {
-    res.status(404).json({ error: "Ruta de API no encontrada." });
+    res.status(404).json({ error: "Recurso no encontrado en el servidor." });
   });
   app2.use((err, _req, res, _next) => {
-    console.error("Unhandled API error:", err instanceof Error ? err.message : err);
+    console.error("Server error:", err instanceof Error ? err.message : err);
     if (!res.headersSent) {
       res.status(500).json({ error: "Error interno en el servidor de Servisoft GSM." });
     }

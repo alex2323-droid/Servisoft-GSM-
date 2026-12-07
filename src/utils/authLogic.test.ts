@@ -21,11 +21,13 @@ test('isAdminUsername identifies ServisoftGSM case-insensitively and rejects oth
 
 test('validateUsername and validatePassword enforce safe boundaries', () => {
   assert.equal(validateUsername('ServisoftGSM').valid, true);
+  assert.equal(validateUsername('cliente@correo.com').valid, true);
   assert.equal(validateUsername('ab').valid, false);
   assert.equal(validateUsername('bad user!').valid, false);
 
   assert.equal(validatePassword('Segura1234').valid, true);
-  assert.equal(validatePassword('short').valid, false);
+  assert.equal(validatePassword('1234').valid, true);
+  assert.equal(validatePassword('123').valid, false);
 });
 
 test('hashPassword and verifyPassword securely validate credentials using scrypt', () => {

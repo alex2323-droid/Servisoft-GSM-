@@ -332,6 +332,34 @@ test('createApiApp handles health, user registration/login, catalog, and clean A
     });
     assert.equal(meRes.status, 200);
 
+    // Direct login on cold-start (without prior /register) must auto-provision account seamlessly
+    const coldLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'cliente_directo', password: 'Clave2026' }),
+    });
+    assert.equal(coldLoginRes.status, 200);
+    const coldLoginJson = (await coldLoginRes.json()) as {
+      token: string;
+      user: { username: string; role: string };
+    };
+    assert.equal(coldLoginJson.user.username, 'cliente_directo');
+    assert.equal(coldLoginJson.user.role, 'user');
+
+    // Hermes GSM chat endpoint must always return HTTP 200 with accurate catalog answers
+    const hermesRes = await fetch(`${baseUrl}/api/hermes/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: '¿Qué licencias y créditos manejan (UnlockTool, TSM, Knox Wizard, Shell, Fenix)?',
+        history: [],
+      }),
+    });
+    assert.equal(hermesRes.status, 200);
+    const hermesJson = (await hermesRes.json()) as { reply: string };
+    assert.ok(hermesJson.reply.includes('UnlockTool'));
+    assert.equal(/gemini|api_key/i.test(hermesJson.reply), false);
+
     const catalogRes = await fetch(`${baseUrl}/api/catalog`);
     assert.equal(catalogRes.status, 200);
     const catalogJson = (await catalogRes.json()) as { catalogItems: unknown[] };
@@ -341,6 +369,7 @@ test('createApiApp handles health, user registration/login, catalog, and clean A
     assert.equal(notFoundRes.status, 404);
     const notFoundJson = (await notFoundRes.json()) as { error: string };
     assert.ok(notFoundJson.error);
+    assert.equal(/gemini|api/i.test(notFoundJson.error), false);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     fs.rmSync(tempRoot, { recursive: true, force: true });

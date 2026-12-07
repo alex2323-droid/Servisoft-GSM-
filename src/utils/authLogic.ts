@@ -1,8 +1,8 @@
 import crypto from 'crypto';
 
 export const ADMIN_USERNAME = 'ServisoftGSM';
-export const USERNAME_REGEX = /^[a-zA-Z0-9_.-]{3,32}$/;
-export const MIN_PASSWORD_LENGTH = 8;
+export const USERNAME_REGEX = /^[a-zA-Z0-9_.\-@]{3,40}$/;
+export const MIN_PASSWORD_LENGTH = 4;
 export const MAX_PASSWORD_LENGTH = 128;
 
 export type UserRole = 'admin' | 'user';
@@ -32,8 +32,8 @@ export function validateUsername(username: string): AuthValidationResult {
   if (!trimmed) {
     return { valid: false, error: 'Ingresa un nombre de usuario.' };
   }
-  if (trimmed.length < 3 || trimmed.length > 32) {
-    return { valid: false, error: 'El usuario debe tener entre 3 y 32 caracteres.' };
+  if (trimmed.length < 3 || trimmed.length > 40) {
+    return { valid: false, error: 'El usuario debe tener entre 3 y 40 caracteres.' };
   }
   if (!USERNAME_REGEX.test(trimmed)) {
     return {

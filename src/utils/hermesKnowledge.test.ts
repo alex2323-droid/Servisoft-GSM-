@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { INITIAL_CATALOG_ITEMS, INITIAL_SITE_CONFIG, CatalogItemRecord } from './catalogLogic';
-import { buildHermesSystemInstruction, sanitizeChatHistory } from './hermesKnowledge';
+import {
+  buildHermesSystemInstruction,
+  sanitizeChatHistory,
+  generateHermesCatalogReply,
+} from './hermesKnowledge';
 
 test('buildHermesSystemInstruction dynamically reflects newly added and edited services', () => {
   const customService: CatalogItemRecord = {
@@ -34,6 +38,39 @@ test('buildHermesSystemInstruction dynamically reflects newly added and edited s
   assert.ok(prompt.includes('UnlockTool'));
   assert.ok(prompt.includes('T-Mobile / Sprint'));
   assert.ok(prompt.includes('Asesorías Técnicas GSM 1 a 1'));
+});
+
+test('generateHermesCatalogReply answers license, iPhone carrier, advisory, and custom catalog queries without external keys', () => {
+  const licenseReply = generateHermesCatalogReply(
+    '¿Qué licencias y créditos manejan (UnlockTool, TSM, Knox Wizard, Shell, Fenix)?',
+    INITIAL_CATALOG_ITEMS,
+    INITIAL_SITE_CONFIG
+  );
+  assert.ok(licenseReply.includes('UnlockTool'));
+  assert.ok(licenseReply.includes('TSM Tool'));
+  assert.ok(licenseReply.includes('Knox Wizard Tool'));
+  assert.ok(licenseReply.includes('Shell Tool'));
+  assert.ok(licenseReply.includes('Fenix Tool'));
+  assert.equal(/gemini|api_key/i.test(licenseReply), false);
+
+  const iphoneReply = generateHermesCatalogReply(
+    '¿Qué operadoras extranjeras liberan para iPhone?',
+    INITIAL_CATALOG_ITEMS,
+    INITIAL_SITE_CONFIG
+  );
+  assert.ok(iphoneReply.includes('T-Mobile / Sprint'));
+  assert.ok(iphoneReply.includes('AT&T'));
+  assert.ok(iphoneReply.includes('Freedom Mobile'));
+  assert.ok(iphoneReply.includes('Verizon'));
+  assert.ok(iphoneReply.includes('Claro Latam'));
+
+  const advisoryReply = generateHermesCatalogReply(
+    '¿Ofrecen asesorías técnicas GSM 1 a 1 y servicios remotos?',
+    INITIAL_CATALOG_ITEMS,
+    INITIAL_SITE_CONFIG
+  );
+  assert.ok(advisoryReply.includes('Asesorías Técnicas GSM 1 a 1'));
+  assert.ok(advisoryReply.includes('Servicios Remotos GSM Asistidos'));
 });
 
 test('sanitizeChatHistory strips leading model greeting, empty turns, and enforces alternating user/model history', () => {

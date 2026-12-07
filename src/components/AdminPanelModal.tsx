@@ -17,6 +17,16 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
+  collection,
+  doc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  updateDoc,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
   CatalogItemRecord,
   CatalogItemType,
   AvailabilityStatus,
@@ -71,21 +81,85 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   const isAdminAccount = account?.role === 'admin';
 
+  const loadLocalOrders = (): ServiceOrderRecord[] => {
+    try {
+      const raw = localStorage.getItem('servisoft_local_orders_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as ServiceOrderRecord[]) : [];
+    } catch {
+      return [];
+    }
+  };
+
   const fetchOrders = async () => {
     if (!authToken || !isAdminAccount) return;
     setLoadingOrders(true);
+    const localList = loadLocalOrders();
+    const mergedMap = new Map<string, ServiceOrderRecord>();
+
     try {
-      const res = await fetch('/api/orders', {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.orders)) {
-          setOrders(data.orders as ServiceOrderRecord[]);
+      if (user && user.emailVerified) {
+        try {
+          const qOrders = query(collection(db, 'service_orders'), limit(50));
+          const snap = await getDocs(qOrders);
+          snap.docs.forEach((docSnap) => {
+            const d = docSnap.data();
+            const createdIso =
+              d.createdAt && typeof d.createdAt.toDate === 'function'
+                ? d.createdAt.toDate().toISOString()
+                : new Date().toISOString();
+            const updatedIso =
+              d.updatedAt && typeof d.updatedAt.toDate === 'function'
+                ? d.updatedAt.toDate().toISOString()
+                : createdIso;
+            const rec: ServiceOrderRecord = {
+              id: docSnap.id,
+              reference: String(d.reference || docSnap.id),
+              itemId: String(d.itemId || ''),
+              itemTitle: String(d.itemTitle || 'Servicio GSM'),
+              itemType: d.itemType || 'service',
+              priceLabel: String(d.priceLabel || 'Consultar tarifa'),
+              customerWhatsApp: String(d.customerWhatsApp || ''),
+              customerEmail: String(d.customerEmail || ''),
+              deviceOrSerial: String(d.deviceOrSerial || ''),
+              notes: String(d.notes || ''),
+              accountUsername: String(d.customerEmail || 'Cliente'),
+              ownershipConfirmed: Boolean(d.ownershipConfirmed),
+              status: (d.status as ServiceOrderStatus) || 'pending',
+              createdAt: createdIso,
+              updatedAt: updatedIso,
+            };
+            mergedMap.set(rec.reference, rec);
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.LIST, 'service_orders');
         }
       }
-    } catch {
-      // ignore transient errors
+
+      try {
+        const res = await fetch('/api/orders', {
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const serverList = Array.isArray(data.orders) ? (data.orders as ServiceOrderRecord[]) : [];
+          for (const ord of serverList) {
+            if (ord && ord.reference && !mergedMap.has(ord.reference)) {
+              mergedMap.set(ord.reference, ord);
+            }
+          }
+        }
+      } catch {
+        // continue with firestore + local orders
+      }
+
+      for (const ord of localList) {
+        if (ord && ord.reference && !mergedMap.has(ord.reference)) {
+          mergedMap.set(ord.reference, ord);
+        }
+      }
+      setOrders(Array.from(mergedMap.values()));
     } finally {
       setLoadingOrders(false);
     }
@@ -95,7 +169,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     if (isOpen && isAdminAccount && authToken) {
       void fetchOrders();
     }
-  }, [isOpen, isAdminAccount, authToken]);
+  }, [isOpen, isAdminAccount, authToken, user?.uid]);
 
   // Never render admin UI to non-admin users
   if (!isOpen || !isAdminAccount) return null;
@@ -105,8 +179,42 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const handleToggleOrderStatus = async (order: ServiceOrderRecord) => {
     if (!authToken) return;
     const nextStatus: ServiceOrderStatus = order.status === 'delivered' ? 'pending' : 'delivered';
+    setOrders((prev) => {
+      const next = prev.map((o) =>
+        o.reference === order.reference ? { ...o, status: nextStatus } : o
+      );
+      try {
+        localStorage.setItem('servisoft_local_orders_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    setFeedbackMsg({
+      type: 'ok',
+      text:
+        nextStatus === 'delivered'
+          ? `Pedido ${order.reference} marcado como entregado.`
+          : `Pedido ${order.reference} devuelto a pendiente.`,
+    });
+
+    if (user && user.emailVerified && order.id) {
+      const path = `service_orders/${order.id}`;
+      try {
+        await updateDoc(doc(db, 'service_orders', order.id), {
+          status: nextStatus,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message.toLowerCase() : '';
+        if (msg.includes('permission') || msg.includes('insufficient')) {
+          handleFirestoreError(err, OperationType.UPDATE, path);
+        }
+      }
+    }
+
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}`, {
+      await fetch(`/api/orders/${encodeURIComponent(order.id)}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -114,19 +222,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         },
         body: JSON.stringify({ status: nextStatus }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && Array.isArray(data.orders)) {
-        setOrders(data.orders as ServiceOrderRecord[]);
-        setFeedbackMsg({
-          type: 'ok',
-          text:
-            nextStatus === 'delivered'
-              ? `Pedido ${order.reference} marcado como entregado.`
-              : `Pedido ${order.reference} devuelto a pendiente.`,
-        });
-      }
     } catch {
-      setFeedbackMsg({ type: 'err', text: 'No se pudo actualizar el estado del pedido.' });
+      // local state already updated
     }
   };
 

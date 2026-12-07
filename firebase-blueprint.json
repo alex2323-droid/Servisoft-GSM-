@@ -149,6 +149,110 @@
         "updatedAt"
       ]
     },
+    "ServiceOrder": {
+      "title": "ServiceOrder",
+      "description": "Customer purchase or service acquisition order saved in Firestore and displayed in the user's Mis Pedidos panel.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the authenticated user who placed the order."
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Human-readable order reference code (e.g. SG-2026-AB12CD)."
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Catalog item identifier."
+        },
+        "itemTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Purchased service, license, tool, or advisory title."
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["tool", "service", "license", "tutorial"],
+          "description": "Type of catalog item ordered."
+        },
+        "priceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Displayed price or consultation label at order time."
+        },
+        "customerWhatsApp": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 30,
+          "description": "Customer WhatsApp phone number for delivery (PII isolated to owner and admin)."
+        },
+        "customerEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Customer delivery email address (PII isolated to owner and admin)."
+        },
+        "deviceOrSerial": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional device model, tool username, or serial number."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600,
+          "description": "Optional delivery or technical notes provided by the customer."
+        },
+        "ownershipConfirmed": {
+          "type": "boolean",
+          "description": "Confirms verified ownership or authorization over the target device or account."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "in_progress", "delivered", "cancelled"],
+          "description": "Order fulfillment status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "reference",
+        "itemId",
+        "itemTitle",
+        "itemType",
+        "priceLabel",
+        "customerWhatsApp",
+        "customerEmail",
+        "deviceOrSerial",
+        "notes",
+        "ownershipConfirmed",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "SiteConfig": {
       "title": "SiteConfig",
       "description": "Editable demonstration contact details and legal jurisdiction settings for Servisoft GSM.",
@@ -235,6 +339,10 @@
     "/service_requests/{requestId}": {
       "schema": { "$ref": "#/entities/ServiceRequest" },
       "description": "Stores authenticated user inquiries and license/service requests."
+    },
+    "/service_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ServiceOrder" },
+      "description": "Stores authenticated user service and license acquisition orders for Mis Pedidos."
     },
     "/site_configs/{configId}": {
       "schema": { "$ref": "#/entities/SiteConfig" },

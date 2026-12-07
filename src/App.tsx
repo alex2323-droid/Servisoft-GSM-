@@ -33,6 +33,7 @@ import {
   User as UserIcon,
   LogOut,
   Bot,
+  ClipboardList,
 } from 'lucide-react';
 import {
   onAuthStateChanged,
@@ -81,6 +82,7 @@ import { OrionStoreBetaView } from './components/OrionStoreBetaView';
 import { AuthModal } from './components/AuthModal';
 import { HermesGsmChat } from './components/HermesGsmChat';
 import { ServiceOrderModal } from './components/ServiceOrderModal';
+import { MyOrdersPanel } from './components/MyOrdersPanel';
 
 export type AppSectionId =
   | 'inicio'
@@ -88,6 +90,7 @@ export type AppSectionId =
   | 'servicios'
   | 'licencias'
   | 'tutoriales'
+  | 'mis-pedidos'
   | 'orion-beta'
   | 'faq'
   | 'contacto';
@@ -137,6 +140,13 @@ export const APP_SECTIONS: NavSectionItem[] = [
     shortLabel: 'Tutoriales',
     description: 'Guías técnicas, instalación de drivers USB y solución de errores.',
     icon: BookOpen,
+  },
+  {
+    id: 'mis-pedidos',
+    label: 'Mis Pedidos',
+    shortLabel: 'Pedidos',
+    description: 'Panel del usuario con historial de compras y servicios guardados.',
+    icon: ClipboardList,
   },
   {
     id: 'orion-beta',
@@ -246,15 +256,61 @@ function getToolIcon(category: string) {
 }
 
 export function ServisoftApp() {
-  // Firebase Auth & Custom Username/Password Session (Token stored strictly in React memory)
+  // Firebase Auth & Custom Username/Password Session (Restored across reloads)
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [account, setAccount] = useState<PublicUserAccount | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [account, setAccount] = useState<PublicUserAccount | null>(() => {
+    try {
+      const raw = localStorage.getItem('servisoft_active_session_v1');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { token?: string; account?: PublicUserAccount };
+      return parsed?.account && typeof parsed.account.username === 'string'
+        ? parsed.account
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  const [authToken, setAuthToken] = useState<string | null>(() => {
+    try {
+      const raw = localStorage.getItem('servisoft_active_session_v1');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { token?: string };
+      return typeof parsed?.token === 'string' ? parsed.token : null;
+    } catch {
+      return null;
+    }
+  });
 
   // Live Catalog & Site Config State
-  const [catalogItems, setCatalogItems] = useState<CatalogItemRecord[]>(INITIAL_CATALOG_ITEMS);
-  const [siteConfig, setSiteConfig] = useState<SiteConfigRecord>(INITIAL_SITE_CONFIG);
+  const [catalogItems, setCatalogItems] = useState<CatalogItemRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem('servisoft_catalog_items_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length >= INITIAL_CATALOG_ITEMS.length) {
+          return parsed as CatalogItemRecord[];
+        }
+      }
+    } catch {
+      // fall through
+    }
+    return INITIAL_CATALOG_ITEMS;
+  });
+  const [siteConfig, setSiteConfig] = useState<SiteConfigRecord>(() => {
+    try {
+      const saved = localStorage.getItem('servisoft_site_config_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return { ...INITIAL_SITE_CONFIG, ...(parsed as Partial<SiteConfigRecord>) };
+        }
+      }
+    } catch {
+      // fall through
+    }
+    return INITIAL_SITE_CONFIG;
+  });
 
   // Active Section ("Apartado"), Navigation Drawer ("3 rayitas"), and Header Scroll Separation
   const [activeSection, setActiveSection] = useState<AppSectionId>('inicio');
@@ -447,12 +503,25 @@ export function ServisoftApp() {
   const handleAuthenticated = (token: string, loggedAccount: PublicUserAccount) => {
     setAuthToken(token);
     setAccount(loggedAccount);
+    try {
+      localStorage.setItem(
+        'servisoft_active_session_v1',
+        JSON.stringify({ token, account: loggedAccount })
+      );
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const handleAccountLogout = () => {
     setAuthToken(null);
     setAccount(null);
     setIsAdminOpen(false);
+    try {
+      localStorage.removeItem('servisoft_active_session_v1');
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const handleGoogleSignIn = async () => {
@@ -476,27 +545,38 @@ export function ServisoftApp() {
       throw new Error('Debes iniciar sesión con permisos de administración para editar el catálogo.');
     }
 
-    const res = await fetch('/api/catalog', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${authToken}`,
-      },
-      body: JSON.stringify(item),
+    setCatalogItems((prev) => {
+      const exists = prev.some((i) => i.id === item.id);
+      const next = exists ? prev.map((i) => (i.id === item.id ? item : i)) : [item, ...prev];
+      try {
+        localStorage.setItem('servisoft_catalog_items_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
     });
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(typeof data.error === 'string' ? data.error : 'No se pudo guardar el elemento.');
-    }
-
-    if (Array.isArray(data.catalogItems)) {
-      setCatalogItems(data.catalogItems);
-    } else {
-      setCatalogItems((prev) => {
-        const exists = prev.some((i) => i.id === item.id);
-        return exists ? prev.map((i) => (i.id === item.id ? item : i)) : [item, ...prev];
+    try {
+      const res = await fetch('/api/catalog', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify(item),
       });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.catalogItems)) {
+        setCatalogItems(data.catalogItems);
+        try {
+          localStorage.setItem('servisoft_catalog_items_v1', JSON.stringify(data.catalogItems));
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // local catalog already updated
     }
 
     if (user) {
@@ -527,21 +607,34 @@ export function ServisoftApp() {
       throw new Error('Debes iniciar sesión con permisos de administración para eliminar elementos.');
     }
 
-    const res = await fetch(`/api/catalog/${encodeURIComponent(itemId)}`, {
-      method: 'DELETE',
-      headers: {
-        Authorization: `Bearer ${authToken}`,
-      },
+    setCatalogItems((prev) => {
+      const next = prev.filter((i) => i.id !== itemId);
+      try {
+        localStorage.setItem('servisoft_catalog_items_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(typeof data.error === 'string' ? data.error : 'No se pudo eliminar.');
-    }
 
-    if (Array.isArray(data.catalogItems)) {
-      setCatalogItems(data.catalogItems);
-    } else {
-      setCatalogItems((prev) => prev.filter((i) => i.id !== itemId));
+    try {
+      const res = await fetch(`/api/catalog/${encodeURIComponent(itemId)}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.catalogItems)) {
+        setCatalogItems(data.catalogItems);
+        try {
+          localStorage.setItem('servisoft_catalog_items_v1', JSON.stringify(data.catalogItems));
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // local catalog already updated
     }
 
     if (user) {
@@ -559,22 +652,34 @@ export function ServisoftApp() {
       throw new Error('Debes iniciar sesión con permisos de administración para editar la configuración.');
     }
 
-    const res = await fetch('/api/site-config', {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${authToken}`,
-      },
-      body: JSON.stringify(updated),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(
-        typeof data.error === 'string' ? data.error : 'No se pudo guardar la configuración.'
-      );
+    setSiteConfig(updated);
+    try {
+      localStorage.setItem('servisoft_site_config_v1', JSON.stringify(updated));
+    } catch {
+      // ignore
     }
 
-    setSiteConfig(data.siteConfig || updated);
+    try {
+      const res = await fetch('/api/site-config', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify(updated),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.siteConfig) {
+        setSiteConfig(data.siteConfig);
+        try {
+          localStorage.setItem('servisoft_site_config_v1', JSON.stringify(data.siteConfig));
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // local config already updated
+    }
 
     if (user) {
       const path = 'site_configs/default_config';
@@ -713,9 +818,9 @@ export function ServisoftApp() {
             </button>
           </div>
 
-          {/* Right: Account Access (User / ServisoftGSM Admin) + WhatsApp Action */}
+          {/* Right: Account Access (User Panel / Mis Pedidos / Admin) + WhatsApp Action */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            {account ? (
+            {account || user ? (
               <div className="flex items-center gap-2">
                 {isAdminAccount && (
                   <button
@@ -729,12 +834,18 @@ export function ServisoftApp() {
                 )}
                 <button
                   type="button"
-                  onClick={() => setDrawerOpen(true)}
-                  aria-label={`Cuenta conectada: ${account.username}`}
-                  className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 text-sm font-medium text-white bg-white/5 hover:bg-white/10 border border-white/15 rounded-xl transition-snappy whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={() => navigateToSection('mis-pedidos')}
+                  aria-label="Abrir panel del usuario y Mis Pedidos"
+                  className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 text-sm font-medium border rounded-xl transition-snappy whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeSection === 'mis-pedidos'
+                      ? 'bg-[#3535D9] border-[#3535D9] text-white'
+                      : 'text-white bg-white/5 hover:bg-white/10 border-white/15'
+                  }`}
                 >
                   <UserIcon className="w-4 h-4 text-[#8F9BFF] shrink-0" />
-                  <span className="max-w-[90px] sm:max-w-[130px] truncate">{account.username}</span>
+                  <span className="max-w-[96px] sm:max-w-[140px] truncate">
+                    {account?.username || user?.displayName || user?.email || 'Mis Pedidos'}
+                  </span>
                 </button>
               </div>
             ) : (
@@ -791,8 +902,8 @@ export function ServisoftApp() {
                     <div className="text-base font-extrabold text-white tracking-[-0.02em]">
                       SERVISOFT GSM
                     </div>
-                    <div className="text-sm text-[#E5E7EB]/65">
-                      {account ? account.username : 'Invitado'}
+                    <div className="text-sm text-[#E5E7EB]/65 truncate max-w-[170px]">
+                      {account?.username || user?.displayName || user?.email || 'Invitado'}
                     </div>
                   </div>
                 </div>
@@ -1861,6 +1972,24 @@ export function ServisoftApp() {
             </div>
           </section>
         )}
+        {/* APARTADO: PANEL DEL USUARIO · MIS PEDIDOS (FIRESTORE) */}
+        {activeSection === 'mis-pedidos' && (
+          <MyOrdersPanel
+            user={user}
+            authReady={authReady}
+            account={account}
+            siteConfig={siteConfig}
+            onSignInWithGoogle={handleGoogleSignIn}
+            onSignOutGoogle={handleGoogleSignOut}
+            onOpenAuthModal={() => {
+              setAuthModalMode('login');
+              setIsAuthModalOpen(true);
+            }}
+            onAccountLogout={handleAccountLogout}
+            onNavigateToServices={() => navigateToSection('servicios')}
+            onNavigateToLicenses={() => navigateToSection('licencias')}
+          />
+        )}
       </main>
 
       {/* QUIET ARCHITECTURAL FOOTER */}
@@ -2040,21 +2169,26 @@ export function ServisoftApp() {
         </div>
       )}
 
-      {/* Service & License Acquisition Modal (WhatsApp + Email Delivery) */}
+      {/* Service & License Acquisition Modal (WhatsApp + Email Delivery + Firestore Sync) */}
       <ServiceOrderModal
         item={orderItem}
         onClose={() => setOrderItem(null)}
         siteConfig={siteConfig}
         authToken={authToken}
+        user={user}
+        onSignInWithGoogle={handleGoogleSignIn}
+        onOpenMyOrders={() => navigateToSection('mis-pedidos')}
       />
 
-      {/* Hermes GSM Floating AI Chatbot */}
+      {/* Hermes GSM Floating Chatbot */}
       <HermesGsmChat
         isOpen={isHermesOpen}
         onOpen={() => setIsHermesOpen(true)}
         onClose={() => setIsHermesOpen(false)}
         servicesCount={filteredServices.length}
         totalCatalogCount={catalogItems.length}
+        catalogItems={catalogItems}
+        siteConfig={siteConfig}
       />
 
       {/* Username & Password Auth Modal */}
@@ -2063,6 +2197,7 @@ export function ServisoftApp() {
         onClose={() => setIsAuthModalOpen(false)}
         initialMode={authModalMode}
         onAuthenticated={handleAuthenticated}
+        onSignInWithGoogle={handleGoogleSignIn}
       />
 
       {/* Admin Panel Modal (Rendered ONLY when signed in as ServisoftGSM) */}

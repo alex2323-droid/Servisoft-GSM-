@@ -80,6 +80,37 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    // Validation Blueprint: ServiceOrder
+    function isValidServiceOrder(data) {
+      return data.keys().hasAll([
+          'ownerId', 'reference', 'itemId', 'itemTitle', 'itemType',
+          'priceLabel', 'customerWhatsApp', 'customerEmail',
+          'deviceOrSerial', 'notes', 'ownershipConfirmed',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'reference', 'itemId', 'itemTitle', 'itemType',
+          'priceLabel', 'customerWhatsApp', 'customerEmail',
+          'deviceOrSerial', 'notes', 'ownershipConfirmed',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.reference is string && data.reference.size() >= 4 && data.reference.size() <= 40 && data.reference.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.itemId) &&
+        data.itemId.size() <= 120 &&
+        data.itemTitle is string && data.itemTitle.size() >= 2 && data.itemTitle.size() <= 140 &&
+        data.itemType is string && (data.itemType == 'tool' || data.itemType == 'service' || data.itemType == 'license' || data.itemType == 'tutorial') &&
+        data.priceLabel is string && data.priceLabel.size() >= 1 && data.priceLabel.size() <= 80 &&
+        data.customerWhatsApp is string && data.customerWhatsApp.size() >= 7 && data.customerWhatsApp.size() <= 30 &&
+        data.customerEmail is string && data.customerEmail.size() >= 5 && data.customerEmail.size() <= 120 &&
+        data.deviceOrSerial is string && data.deviceOrSerial.size() <= 120 &&
+        data.notes is string && data.notes.size() <= 600 &&
+        data.ownershipConfirmed is bool && data.ownershipConfirmed == true &&
+        data.status is string && (data.status == 'pending' || data.status == 'in_progress' || data.status == 'delivered' || data.status == 'cancelled') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // Validation Blueprint: SiteConfig
     function isValidSiteConfig(data) {
       return data.keys().hasAll([
@@ -143,7 +174,7 @@ service cloud.firestore {
     // Collection: /service_requests/{requestId}
     match /service_requests/{requestId} {
       allow get: if isVerifiedUser() && isValidId(requestId) && (existing().ownerId == request.auth.uid || isAdmin());
-      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
 
       allow create: if isVerifiedUser() &&
         isValidId(requestId) &&
@@ -171,6 +202,47 @@ service cloud.firestore {
         );
 
       allow delete: if isVerifiedUser() && isValidId(requestId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Collection: /service_orders/{orderId}
+    match /service_orders/{orderId} {
+      allow get: if isVerifiedUser() && isValidId(orderId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidServiceOrder(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidServiceOrder(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().reference == existing().reference &&
+        incoming().itemId == existing().itemId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        ((existing().status != 'delivered' && existing().status != 'cancelled') || isAdmin()) &&
+        (
+          // Action 1: Owner updates delivery notes or device info while pending
+          (existing().ownerId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'deviceOrSerial', 'updatedAt'])) ||
+          // Action 2: Owner cancels a pending order
+          (existing().ownerId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Action 3: Admin updates order fulfillment status
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(orderId) && isAdmin();
     }
 
     // Collection: /site_configs/{configId}

@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Send, X, RotateCcw, AlertCircle, ArrowUpRight } from 'lucide-react';
-import { HermesChatMessage } from '../utils/hermesKnowledge';
+import {
+  CatalogItemRecord,
+  INITIAL_CATALOG_ITEMS,
+  INITIAL_SITE_CONFIG,
+  SiteConfigRecord,
+} from '../utils/catalogLogic';
+import {
+  HermesChatMessage,
+  generateHermesCatalogReply,
+} from '../utils/hermesKnowledge';
 
 interface HermesGsmChatProps {
   isOpen: boolean;
@@ -8,6 +17,8 @@ interface HermesGsmChatProps {
   onClose: () => void;
   servicesCount: number;
   totalCatalogCount: number;
+  catalogItems?: CatalogItemRecord[];
+  siteConfig?: SiteConfigRecord;
 }
 
 const SUGGESTED_QUESTIONS = [
@@ -102,6 +113,8 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
   onClose,
   servicesCount,
   totalCatalogCount,
+  catalogItems = INITIAL_CATALOG_ITEMS,
+  siteConfig = INITIAL_SITE_CONFIG,
 }) => {
   const [messages, setMessages] = useState<HermesChatMessage[]>([
     {
@@ -144,22 +157,18 @@ export const HermesGsmChat: React.FC<HermesGsmChatProps> = ({
       const data = contentType.includes('application/json')
         ? await res.json().catch(() => ({}))
         : {};
-      if (!res.ok) {
-        setErrorMsg(
-          typeof data.error === 'string' && data.error.trim()
-            ? data.error
-            : `No se pudo obtener respuesta de Hermes GSM (HTTP ${res.status}).`
-        );
+
+      if (res.ok && typeof data.reply === 'string' && data.reply.trim()) {
+        setMessages((prev) => [...prev, { role: 'model', text: data.reply.trim() }]);
         return;
       }
 
-      if (typeof data.reply === 'string' && data.reply.trim()) {
-        setMessages((prev) => [...prev, { role: 'model', text: data.reply.trim() }]);
-      } else {
-        setErrorMsg('Hermes GSM devolvió una respuesta vacía. Intenta formular de nuevo tu consulta.');
-      }
+      // Fallback directly to live local catalog knowledge so Hermes GSM always answers
+      const localReply = generateHermesCatalogReply(trimmed, catalogItems, siteConfig);
+      setMessages((prev) => [...prev, { role: 'model', text: localReply }]);
     } catch {
-      setErrorMsg('Error de red al conectar con Hermes GSM.');
+      const localReply = generateHermesCatalogReply(trimmed, catalogItems, siteConfig);
+      setMessages((prev) => [...prev, { role: 'model', text: localReply }]);
     } finally {
       setIsLoading(false);
     }

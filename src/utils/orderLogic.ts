@@ -1,6 +1,8 @@
 import { CatalogItemType } from './catalogLogic';
 
-export type ServiceOrderStatus = 'pending' | 'delivered';
+export type ServiceOrderStatus = 'pending' | 'in_progress' | 'delivered' | 'cancelled';
+
+export type ServiceRequestStatus = 'pending' | 'reviewed' | 'completed';
 
 export interface ServiceOrderInput {
   itemId: string;
@@ -32,11 +34,100 @@ export interface ServiceOrderRecord {
   updatedAt: string;
 }
 
+export interface FirestoreUserOrder {
+  id: string;
+  source: 'service_orders' | 'service_requests';
+  ownerId: string;
+  reference: string;
+  itemId: string;
+  itemTitle: string;
+  itemType: CatalogItemType | 'request';
+  priceLabel: string;
+  customerWhatsApp: string;
+  customerEmail: string;
+  deviceOrSerial: string;
+  notes: string;
+  status: ServiceOrderStatus | ServiceRequestStatus;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
 const VALID_ITEM_TYPES: CatalogItemType[] = ['tool', 'service', 'license', 'tutorial'];
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function normalizeWhatsAppDigits(raw: string): string {
   return raw.replace(/\D/g, '');
+}
+
+export function sanitizeFirestoreId(raw: string, fallbackPrefix = 'item'): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 120);
+  return cleaned.length > 0 ? cleaned : `${fallbackPrefix}_${Date.now().toString(36)}`;
+}
+
+export function generateOrderReference(year = new Date().getFullYear()): string {
+  const code = Math.random().toString(36).slice(2, 8).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
+  const padded = (code + '000000').slice(0, 6);
+  return `SG-${year}-${padded}`;
+}
+
+export function buildFirestoreServiceOrderPayload(
+  ownerId: string,
+  reference: string,
+  sanitized: ServiceOrderInput
+) {
+  const safeRef = reference
+    .toUpperCase()
+    .replace(/[^A-Z0-9\-]/g, '')
+    .slice(0, 40);
+  return {
+    ownerId: sanitizeFirestoreId(ownerId, 'usr'),
+    reference: safeRef.length >= 4 ? safeRef : generateOrderReference(),
+    itemId: sanitizeFirestoreId(sanitized.itemId, 'srv'),
+    itemTitle: sanitized.itemTitle.trim().slice(0, 140),
+    itemType: VALID_ITEM_TYPES.includes(sanitized.itemType) ? sanitized.itemType : 'service',
+    priceLabel: (sanitized.priceLabel.trim() || 'Consultar tarifa').slice(0, 80),
+    customerWhatsApp: sanitized.customerWhatsApp.trim().slice(0, 30),
+    customerEmail: sanitized.customerEmail.trim().slice(0, 120),
+    deviceOrSerial: (sanitized.deviceOrSerial || '').trim().slice(0, 120),
+    notes: (sanitized.notes || '').trim().slice(0, 600),
+    ownershipConfirmed: true as const,
+    status: 'pending' as const,
+  };
+}
+
+export function getOrderStatusMeta(status: ServiceOrderStatus | ServiceRequestStatus): {
+  label: string;
+  toneClass: string;
+} {
+  switch (status) {
+    case 'delivered':
+    case 'completed':
+      return { label: 'Entregado', toneClass: 'text-emerald-400' };
+    case 'in_progress':
+    case 'reviewed':
+      return { label: 'En proceso', toneClass: 'text-amber-400' };
+    case 'cancelled':
+      return { label: 'Cancelado', toneClass: 'text-red-400' };
+    case 'pending':
+    default:
+      return { label: 'Pendiente', toneClass: 'text-[#9BA7FF]' };
+  }
+}
+
+export function getOrderTypeLabel(itemType: CatalogItemType | 'request'): string {
+  switch (itemType) {
+    case 'license':
+      return 'Licencia / Créditos';
+    case 'tool':
+      return 'Herramienta GSM';
+    case 'tutorial':
+      return 'Guía técnica';
+    case 'request':
+      return 'Consulta técnica';
+    case 'service':
+    default:
+      return 'Servicio técnico';
+  }
 }
 
 export function validateServiceOrderInput(input: Partial<ServiceOrderInput>): {

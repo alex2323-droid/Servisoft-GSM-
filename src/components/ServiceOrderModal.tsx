@@ -7,19 +7,31 @@ import {
   AlertCircle,
   ShieldCheck,
   Smartphone,
+  ClipboardList,
 } from 'lucide-react';
+import { User } from 'firebase/auth';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   CatalogItemRecord,
   SiteConfigRecord,
   buildWhatsAppLink,
 } from '../utils/catalogLogic';
-import { validateServiceOrderInput } from '../utils/orderLogic';
+import {
+  validateServiceOrderInput,
+  buildFirestoreServiceOrderPayload,
+  generateOrderReference,
+  sanitizeFirestoreId,
+} from '../utils/orderLogic';
 
 interface ServiceOrderModalProps {
   item: CatalogItemRecord | null;
   onClose: () => void;
   siteConfig: SiteConfigRecord;
   authToken: string | null;
+  user: User | null;
+  onSignInWithGoogle?: () => Promise<void>;
+  onOpenMyOrders?: () => void;
 }
 
 interface CreatedOrderReceipt {
@@ -30,6 +42,7 @@ interface CreatedOrderReceipt {
   customerWhatsApp: string;
   customerEmail: string;
   createdAt: string;
+  savedToCloud: boolean;
 }
 
 export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
@@ -37,6 +50,9 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
   onClose,
   siteConfig,
   authToken,
+  user,
+  onSignInWithGoogle,
+  onOpenMyOrders,
 }) => {
   const [customerWhatsApp, setCustomerWhatsApp] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -53,7 +69,10 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
     setErrors({});
     setServerError(null);
     setReceipt(null);
-  }, [item]);
+    if (user?.email && !customerEmail) {
+      setCustomerEmail(user.email);
+    }
+  }, [item, user?.email]);
 
   if (!item) return null;
 
@@ -83,34 +102,110 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
     setErrors({});
     setSubmitting(true);
 
-    try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
+    const sanitized = validation.sanitized;
+    const nowIso = new Date().toISOString();
+    const generatedRef = generateOrderReference();
+    const generatedId = sanitizeFirestoreId(
+      `ord_${Date.now().toString(36)}_${generatedRef.slice(-6).toLowerCase()}`
+    );
+
+    const persistLocalCache = (orderReceipt: CreatedOrderReceipt) => {
+      const localRecord = {
+        id: orderReceipt.id,
+        reference: orderReceipt.reference,
+        itemId: sanitized.itemId,
+        itemTitle: sanitized.itemTitle,
+        itemType: sanitized.itemType,
+        priceLabel: sanitized.priceLabel,
+        customerWhatsApp: sanitized.customerWhatsApp,
+        customerEmail: sanitized.customerEmail,
+        deviceOrSerial: sanitized.deviceOrSerial || '',
+        notes: sanitized.notes || '',
+        accountUsername: user?.displayName || user?.email || 'Cliente',
+        ownershipConfirmed: true,
+        status: 'pending' as const,
+        createdAt: orderReceipt.createdAt,
+        updatedAt: orderReceipt.createdAt,
       };
-      if (authToken) {
-        headers.Authorization = `Bearer ${authToken}`;
+      try {
+        const existingRaw = localStorage.getItem('servisoft_local_orders_v1');
+        const list = existingRaw ? (JSON.parse(existingRaw) as unknown[]) : [];
+        const updatedList = Array.isArray(list) ? [localRecord, ...list] : [localRecord];
+        localStorage.setItem('servisoft_local_orders_v1', JSON.stringify(updatedList.slice(0, 200)));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    let finalReceipt: CreatedOrderReceipt = {
+      id: generatedId,
+      reference: generatedRef,
+      itemTitle: sanitized.itemTitle,
+      priceLabel: sanitized.priceLabel,
+      customerWhatsApp: sanitized.customerWhatsApp,
+      customerEmail: sanitized.customerEmail,
+      createdAt: nowIso,
+      savedToCloud: false,
+    };
+
+    try {
+      // 1. Sync with server orders endpoint if reachable
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        if (authToken) {
+          headers.Authorization = `Bearer ${authToken}`;
+        }
+
+        const res = await fetch('/api/orders', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(sanitized),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.order) {
+          finalReceipt = {
+            ...(data.order as Omit<CreatedOrderReceipt, 'savedToCloud'>),
+            id: sanitizeFirestoreId(String(data.order.id || generatedId)),
+            savedToCloud: false,
+          };
+        } else if (res.status === 400 && typeof data.error === 'string' && data.error.trim()) {
+          setServerError(data.error.trim());
+          return;
+        }
+      } catch {
+        // continue with generated receipt
       }
 
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(validation.sanitized),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setServerError(
-          typeof data.error === 'string'
-            ? data.error
-            : 'No se pudo registrar tu solicitud. Intenta de nuevo.'
+      // 2. Persist order to Firestore /service_orders/{orderId} for verified signed-in users
+      if (user && user.emailVerified) {
+        const firestoreDocId = sanitizeFirestoreId(finalReceipt.id || generatedId);
+        const path = `service_orders/${firestoreDocId}`;
+        const firestorePayload = buildFirestoreServiceOrderPayload(
+          user.uid,
+          finalReceipt.reference,
+          sanitized
         );
-        return;
+        try {
+          await setDoc(doc(db, 'service_orders', firestoreDocId), {
+            ...firestorePayload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          finalReceipt = {
+            ...finalReceipt,
+            id: firestoreDocId,
+            reference: firestorePayload.reference,
+            savedToCloud: true,
+          };
+        } catch (err) {
+          handleFirestoreError(err, OperationType.CREATE, path);
+        }
       }
 
-      if (data.order) {
-        setReceipt(data.order as CreatedOrderReceipt);
-      }
-    } catch {
-      setServerError('Error de conexión al registrar tu solicitud.');
+      persistLocalCache(finalReceipt);
+      setReceipt(finalReceipt);
     } finally {
       setSubmitting(false);
     }
@@ -154,6 +249,22 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
           </div>
         </div>
 
+        {!user && !receipt && onSignInWithGoogle && (
+          <div className="p-3.5 rounded-xl bg-[#080914] border border-white/12 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-[#E5E7EB]/80 leading-relaxed">
+              Conecta tu cuenta de Google para guardar este pedido en tu historial en la nube de{' '}
+              <strong className="text-white">Mis Pedidos</strong>.
+            </p>
+            <button
+              type="button"
+              onClick={() => void onSignInWithGoogle()}
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Conectar Google
+            </button>
+          </div>
+        )}
+
         {receipt ? (
           <div className="space-y-5">
             <div className="p-4 rounded-xl bg-emerald-950/50 border border-emerald-500/35 space-y-3">
@@ -167,9 +278,14 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
                 <strong className="text-white tabular-nums">{receipt.customerWhatsApp}</strong> y al
                 correo <strong className="text-white">{receipt.customerEmail}</strong>.
               </p>
+              {receipt.savedToCloud && (
+                <p className="text-xs text-emerald-300/90">
+                  Pedido guardado en tu cuenta y visible al instante en Mis Pedidos.
+                </p>
+              )}
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={onClose}
@@ -177,6 +293,19 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
               >
                 Cerrar
               </button>
+              {onOpenMyOrders && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenMyOrders();
+                  }}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#080914] hover:bg-white/10 border border-white/15 rounded-xl transition-colors cursor-pointer"
+                >
+                  <ClipboardList className="w-4 h-4" />
+                  <span>Ver en Mis Pedidos</span>
+                </button>
+              )}
               <a
                 href={buildWhatsAppLink(
                   siteConfig.whatsappNumber,

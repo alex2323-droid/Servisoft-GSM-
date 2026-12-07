@@ -176,7 +176,7 @@ export const LEGAL_DOCUMENTS: LegalDocumentItem[] = [
       },
       {
         heading: '3. Descargo de Responsabilidad frente a Tiendas de Terceros',
-        body: 'Orión Store actúa como índice descentralizado conectado a GitHub API. Servisoft GSM es el único responsable editorial del contenido técnico, soporte y cumplimiento legal de su aplicación frente a los usuarios finales.',
+        body: 'Orión Store actúa como índice descentralizado conectado a GitHub. Servisoft GSM es el único responsable editorial del contenido técnico, soporte y cumplimiento legal de su aplicación frente a los usuarios finales.',
       },
     ],
   },
