@@ -587,3 +587,150 @@ test('SiteMedia: admin create/update succeed while non-admin, oversized payload,
   );
 });
 
+function isValidCustomerReview(data: Record<string, unknown>): boolean {
+  const keys = [
+    'ownerId',
+    'orderReference',
+    'itemTitle',
+    'authorName',
+    'rating',
+    'comment',
+    'isSample',
+    'isPublic',
+    'createdAt',
+    'updatedAt',
+  ];
+  if (!hasExactKeys(data, keys)) return false;
+  return (
+    isValidId(data.ownerId) &&
+    typeof data.orderReference === 'string' &&
+    data.orderReference.length >= 4 &&
+    data.orderReference.length <= 40 &&
+    /^[A-Z0-9\-]+$/.test(data.orderReference) &&
+    typeof data.itemTitle === 'string' &&
+    data.itemTitle.length >= 2 &&
+    data.itemTitle.length <= 140 &&
+    typeof data.authorName === 'string' &&
+    data.authorName.length >= 2 &&
+    data.authorName.length <= 80 &&
+    typeof data.rating === 'number' &&
+    Number.isInteger(data.rating) &&
+    data.rating >= 1 &&
+    data.rating <= 5 &&
+    typeof data.comment === 'string' &&
+    data.comment.length >= 5 &&
+    data.comment.length <= 500 &&
+    typeof data.isSample === 'boolean' &&
+    typeof data.isPublic === 'boolean' &&
+    typeof data.createdAt === 'string' &&
+    typeof data.updatedAt === 'string'
+  );
+}
+
+function evaluateCreateCustomerReview(
+  auth: AuthContext | null,
+  adminUids: Set<string>,
+  reviewId: string,
+  incoming: Record<string, unknown>
+): 'ALLOW' | 'PERMISSION_DENIED' {
+  const allowed =
+    isVerifiedUser(auth) &&
+    isValidId(reviewId) &&
+    isValidCustomerReview(incoming) &&
+    auth !== null &&
+    incoming.ownerId === auth.uid &&
+    incoming.createdAt === REQUEST_TIME &&
+    incoming.updatedAt === REQUEST_TIME &&
+    (incoming.isSample === false || isAdmin(auth, adminUids));
+  return allowed ? 'ALLOW' : 'PERMISSION_DENIED';
+}
+
+function evaluateUpdateCustomerReview(
+  auth: AuthContext | null,
+  adminUids: Set<string>,
+  reviewId: string,
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>
+): 'ALLOW' | 'PERMISSION_DENIED' {
+  const affectedKeys = Object.keys(incoming).filter((k) => incoming[k] !== existing[k]);
+  const ownerUpdate =
+    auth !== null &&
+    existing.ownerId === auth.uid &&
+    incoming.isSample === existing.isSample &&
+    incoming.isPublic === existing.isPublic &&
+    affectedKeys.every((k) => ['authorName', 'rating', 'comment', 'updatedAt'].includes(k));
+  const adminUpdate =
+    isAdmin(auth, adminUids) &&
+    affectedKeys.every((k) =>
+      ['itemTitle', 'authorName', 'rating', 'comment', 'isSample', 'isPublic', 'updatedAt'].includes(
+        k
+      )
+    );
+
+  const allowed =
+    isVerifiedUser(auth) &&
+    isValidId(reviewId) &&
+    isValidCustomerReview(incoming) &&
+    incoming.ownerId === existing.ownerId &&
+    incoming.orderReference === existing.orderReference &&
+    incoming.createdAt === existing.createdAt &&
+    incoming.updatedAt === REQUEST_TIME &&
+    (ownerUpdate || adminUpdate);
+  return allowed ? 'ALLOW' : 'PERMISSION_DENIED';
+}
+
+const validReviewBase = {
+  ownerId: 'user_A',
+  orderReference: 'SG-2026-AB12CD',
+  itemTitle: 'UnlockTool — Licencia Digital',
+  authorName: 'Taller GSM Express',
+  rating: 5,
+  comment: 'Activación rápida en menos de 20 minutos, excelente soporte por WhatsApp.',
+  isSample: false,
+  isPublic: true,
+  createdAt: REQUEST_TIME,
+  updatedAt: REQUEST_TIME,
+};
+
+test('CustomerReview: valid post-purchase review create, owner edit, and admin moderation succeed while spoofed or invalid ratings fail', () => {
+  assert.equal(evaluateCreateCustomerReview(verifiedUserA, adminSet, 'rev_1', validReviewBase), 'ALLOW');
+  assert.equal(
+    evaluateCreateCustomerReview(verifiedUserA, adminSet, 'rev_2', {
+      ...validReviewBase,
+      isSample: true,
+    }),
+    'PERMISSION_DENIED'
+  );
+  assert.equal(
+    evaluateCreateCustomerReview(verifiedAdmin, adminSet, 'rev_sample_1', {
+      ...validReviewBase,
+      ownerId: 'admin_1',
+      isSample: true,
+    }),
+    'ALLOW'
+  );
+  assert.equal(
+    evaluateCreateCustomerReview(verifiedUserA, adminSet, 'rev_bad_rating', {
+      ...validReviewBase,
+      rating: 6,
+    }),
+    'PERMISSION_DENIED'
+  );
+  assert.equal(
+    evaluateUpdateCustomerReview(verifiedUserA, adminSet, 'rev_1', validReviewBase, {
+      ...validReviewBase,
+      rating: 4,
+      comment: 'Actualizo mi reseña: atención excelente y entrega puntual.',
+    }),
+    'ALLOW'
+  );
+  assert.equal(
+    evaluateUpdateCustomerReview(verifiedUserB, adminSet, 'rev_1', validReviewBase, {
+      ...validReviewBase,
+      comment: 'Intento de modificación por otro usuario.',
+    }),
+    'PERMISSION_DENIED'
+  );
+});
+
+

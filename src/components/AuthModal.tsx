@@ -326,7 +326,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="auth-username" className="block text-sm font-medium text-[#E5E7EB]">
-              Usuario
+              Usuario o correo de Google (Gmail)
             </label>
             <div className="relative">
               <User className="w-4 h-4 text-[#9BA7FF]/80 pointer-events-none z-10 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -338,7 +338,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Ingresa tu usuario"
+                placeholder="Ingresa tu usuario o correo @gmail.com"
                 className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-xl text-white placeholder:text-[#E5E7EB]/40 outline-none transition-colors"
               />
             </div>
@@ -420,8 +420,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   setErrorMsg(
                     err instanceof Error && err.message
                       ? err.message
-                      : 'No se pudo completar el inicio de sesión con Google.'
+                      : 'No se pudo abrir la ventana de Google. Puedes entrar directamente escribiendo tu correo de Google y contraseña arriba.'
                   );
+                  const inputEl = document.getElementById('auth-username');
+                  if (inputEl && typeof inputEl.focus === 'function') {
+                    inputEl.focus();
+                  }
                 } finally {
                   setGoogleConnecting(false);
                 }
@@ -438,10 +442,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 Si la ventana no cargó, vuelve aquí o{' '}
                 <button
                   type="button"
-                  onClick={() => setGoogleConnecting(false)}
+                  onClick={() => {
+                    setGoogleConnecting(false);
+                    const inputEl = document.getElementById('auth-username');
+                    if (inputEl && typeof inputEl.focus === 'function') {
+                      inputEl.focus();
+                    }
+                  }}
                   className="underline text-[#9BA7FF] hover:text-white cursor-pointer"
                 >
-                  cancela e intenta con usuario y contraseña
+                  cancela e ingresa tu correo de Google arriba
                 </button>
                 .
               </p>

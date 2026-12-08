@@ -71,9 +71,42 @@ export function hashPassword(password: string): { salt: string; hash: string } {
   return { salt, hash };
 }
 
+export async function hashPasswordAsync(
+  password: string
+): Promise<{ salt: string; hash: string }> {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = await new Promise<Buffer>((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, (err, key) => {
+      if (err) reject(err);
+      else resolve(key);
+    });
+  });
+  return { salt, hash: derived.toString('hex') };
+}
+
 export function verifyPassword(password: string, salt: string, expectedHash: string): boolean {
   try {
     const derived = crypto.scryptSync(password, salt, 64);
+    const expectedBuf = Buffer.from(expectedHash, 'hex');
+    if (derived.length !== expectedBuf.length) return false;
+    return crypto.timingSafeEqual(derived, expectedBuf);
+  } catch {
+    return false;
+  }
+}
+
+export async function verifyPasswordAsync(
+  password: string,
+  salt: string,
+  expectedHash: string
+): Promise<boolean> {
+  try {
+    const derived = await new Promise<Buffer>((resolve, reject) => {
+      crypto.scrypt(password, salt, 64, (err, key) => {
+        if (err) reject(err);
+        else resolve(key);
+      });
+    });
     const expectedBuf = Buffer.from(expectedHash, 'hex');
     if (derived.length !== expectedBuf.length) return false;
     return crypto.timingSafeEqual(derived, expectedBuf);

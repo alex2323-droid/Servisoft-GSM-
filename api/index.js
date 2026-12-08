@@ -10,27 +10,32 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 // src/utils/authLogic.ts
 import crypto from "crypto";
 var ADMIN_USERNAME = "ServisoftGSM";
-var USERNAME_REGEX = /^[a-zA-Z0-9_.\-@]{3,40}$/;
+var ADMIN_EMAILS = ["alexparababi23@gmail.com", "farbenalat98@gmail.com"];
+var USERNAME_REGEX = /^[a-zA-Z0-9_.\-@]{3,80}$/;
 var MIN_PASSWORD_LENGTH = 4;
 var MAX_PASSWORD_LENGTH = 128;
 function normalizeUsername(username) {
   return username.trim().toLowerCase();
 }
 function isAdminUsername(username) {
-  return normalizeUsername(username) === normalizeUsername(ADMIN_USERNAME);
+  const norm = normalizeUsername(username);
+  if (norm === normalizeUsername(ADMIN_USERNAME)) {
+    return true;
+  }
+  return ADMIN_EMAILS.includes(norm);
 }
 function validateUsername(username) {
   const trimmed = username.trim();
   if (!trimmed) {
-    return { valid: false, error: "Ingresa un nombre de usuario." };
+    return { valid: false, error: "Ingresa un nombre de usuario o correo." };
   }
-  if (trimmed.length < 3 || trimmed.length > 40) {
-    return { valid: false, error: "El usuario debe tener entre 3 y 40 caracteres." };
+  if (trimmed.length < 3 || trimmed.length > 80) {
+    return { valid: false, error: "El usuario o correo debe tener entre 3 y 80 caracteres." };
   }
   if (!USERNAME_REGEX.test(trimmed)) {
     return {
       valid: false,
-      error: "El usuario solo puede contener letras, n\xFAmeros, puntos, guiones o guion bajo."
+      error: "El usuario o correo solo puede contener letras, n\xFAmeros, @, puntos, guiones o guion bajo."
     };
   }
   return { valid: true };
@@ -50,14 +55,24 @@ function validatePassword(password) {
   }
   return { valid: true };
 }
-function hashPassword(password) {
+async function hashPasswordAsync(password) {
   const salt = crypto.randomBytes(16).toString("hex");
-  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
-  return { salt, hash };
+  const derived = await new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, (err, key) => {
+      if (err) reject(err);
+      else resolve(key);
+    });
+  });
+  return { salt, hash: derived.toString("hex") };
 }
-function verifyPassword(password, salt, expectedHash) {
+async function verifyPasswordAsync(password, salt, expectedHash) {
   try {
-    const derived = crypto.scryptSync(password, salt, 64);
+    const derived = await new Promise((resolve, reject) => {
+      crypto.scrypt(password, salt, 64, (err, key) => {
+        if (err) reject(err);
+        else resolve(key);
+      });
+    });
     const expectedBuf = Buffer.from(expectedHash, "hex");
     if (derived.length !== expectedBuf.length) return false;
     return crypto.timingSafeEqual(derived, expectedBuf);
@@ -123,6 +138,12 @@ var BLUEPRINT_CONSTRAINTS = {
   MESSAGE_MIN: 10,
   MESSAGE_MAX: 1200
 };
+var DEFAULT_DELIVERY_ESTIMATES = {
+  licenses: "15 a 45 minutos (activaci\xF3n digital)",
+  remoteServices: "30 a 90 minutos (conexi\xF3n asistida)",
+  carrierUnlocks: "24 a 72 horas h\xE1biles (seg\xFAn operadora)",
+  toolsAndGuides: "Entrega inmediata / Acceso directo"
+};
 var INITIAL_SITE_CONFIG = {
   whatsappNumber: "00000000000",
   contactEmail: "contacto@servisoftgsm.demo",
@@ -131,12 +152,99 @@ var INITIAL_SITE_CONFIG = {
   legalJurisdiction: "Jurisdicci\xF3n / Pa\xEDs Editable en Panel Admin",
   legalTaxId: "ID-FISCAL-DEMO-0000",
   legalAddress: "Direcci\xF3n Fiscal de Demostraci\xF3n \xB7 Editable en Panel de Administraci\xF3n",
+  deliveryEstimates: { ...DEFAULT_DELIVERY_ESTIMATES },
   socialLinks: {
     telegram: "https://t.me/servisoftgsm_demo",
     youtube: "https://youtube.com/@servisoftgsm_demo",
     instagram: "https://instagram.com/servisoftgsm_demo"
   }
 };
+var INITIAL_SAMPLE_REVIEWS = [
+  {
+    id: "rev_sample_1",
+    ownerId: "demo_seed",
+    orderReference: "SG-2026-DEMO01",
+    itemTitle: "UnlockTool \u2014 Licencia Digital",
+    authorName: "Carlos M. \xB7 Laboratorio GSM Bogot\xE1 [Muestra]",
+    rating: 5,
+    comment: "Activaci\xF3n de UnlockTool procesada en menos de 25 minutos. Nos enviaron confirmaci\xF3n al correo y seguimiento directo por WhatsApp.",
+    isSample: true,
+    isPublic: true,
+    createdAt: "2026-12-01T14:20:00.000Z",
+    updatedAt: "2026-12-01T14:20:00.000Z"
+  },
+  {
+    id: "rev_sample_2",
+    ownerId: "demo_seed",
+    orderReference: "SG-2026-DEMO02",
+    itemTitle: "Desbloqueo de Red iPhone \u2014 AT&T (USA)",
+    authorName: "Alejandro R. \xB7 Servicio T\xE9cnico Monterrey [Muestra]",
+    rating: 5,
+    comment: "Liberaci\xF3n oficial de iPhone 15 Pro Max de AT&T completada dentro del plazo estimado. Excelente comunicaci\xF3n durante todo el proceso.",
+    isSample: true,
+    isPublic: true,
+    createdAt: "2026-12-02T16:45:00.000Z",
+    updatedAt: "2026-12-02T16:45:00.000Z"
+  },
+  {
+    id: "rev_sample_3",
+    ownerId: "demo_seed",
+    orderReference: "SG-2026-DEMO03",
+    itemTitle: "Servicios Remotos GSM Asistidos",
+    authorName: "Javier T. \xB7 MobileFix Madrid [Muestra]",
+    rating: 5,
+    comment: "Soporte remoto 1 a 1 impecable para configurar los drivers USB y recuperar un equipo con error de partici\xF3n sin perder informaci\xF3n.",
+    isSample: true,
+    isPublic: true,
+    createdAt: "2026-12-03T11:10:00.000Z",
+    updatedAt: "2026-12-03T11:10:00.000Z"
+  },
+  {
+    id: "rev_sample_4",
+    ownerId: "demo_seed",
+    orderReference: "SG-2026-DEMO04",
+    itemTitle: "Chimera Tool \u2014 Activaciones y Cr\xE9ditos",
+    authorName: "Diego V. \xB7 Taller Celular Lima [Muestra]",
+    rating: 5,
+    comment: "Recarga de cr\xE9ditos Chimera acreditada s\xFAper r\xE1pido. El panel de Mis Pedidos permite revisar el c\xF3digo de referencia en segundos.",
+    isSample: true,
+    isPublic: true,
+    createdAt: "2026-12-04T18:30:00.000Z",
+    updatedAt: "2026-12-04T18:30:00.000Z"
+  }
+];
+function validateCustomerReviewInput(input) {
+  const rawRef = (input.orderReference || "SG-2026-CLIENT").trim().toUpperCase().replace(/[^A-Z0-9\-]/g, "").slice(0, 40);
+  const orderReference = rawRef.length >= 4 ? rawRef : "SG-2026-CLIENT";
+  const itemTitle = (input.itemTitle || "Servicio Servisoft GSM").trim().slice(0, 140);
+  if (itemTitle.length < 2) {
+    return { valid: false, error: "Indica el servicio o licencia adquirida." };
+  }
+  const authorName = (input.authorName || "").trim().slice(0, 80);
+  if (authorName.length < 2) {
+    return { valid: false, error: "Ingresa tu nombre o el nombre de tu taller (m\xEDnimo 2 caracteres)." };
+  }
+  const rating = Number(input.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return { valid: false, error: "Selecciona una puntuaci\xF3n v\xE1lida entre 1 y 5 estrellas." };
+  }
+  const comment = (input.comment || "").trim().slice(0, 500);
+  if (comment.length < 5) {
+    return { valid: false, error: "Escribe un comentario de al menos 5 caracteres." };
+  }
+  return {
+    valid: true,
+    sanitized: {
+      orderReference,
+      itemTitle,
+      authorName,
+      rating,
+      comment,
+      isSample: Boolean(input.isSample),
+      isPublic: input.isPublic !== false
+    }
+  };
+}
 var INITIAL_CATALOG_ITEMS = [
   // 1. HERRAMIENTAS (7 categories)
   {
@@ -1314,9 +1422,16 @@ function createApiApp(rootDir = process.cwd()) {
   const usersStorePath = path.resolve(dataDir, "users-store.json");
   const catalogStorePath = path.resolve(dataDir, "catalog-store.json");
   const ordersStorePath = path.resolve(dataDir, "orders-store.json");
+  const reviewsStorePath = path.resolve(dataDir, "reviews-store.json");
   let usersMemoryCache = null;
+  let usersByNormalizedName = null;
   let catalogMemoryCache = null;
   let ordersMemoryCache = null;
+  let reviewsMemoryCache = null;
+  let usersFlushTimer = null;
+  let catalogFlushTimer = null;
+  let ordersFlushTimer = null;
+  let reviewsFlushTimer = null;
   const ensureDataDirSafe = () => {
     try {
       if (!fs.existsSync(dataDir)) {
@@ -1327,30 +1442,53 @@ function createApiApp(rootDir = process.cwd()) {
       return false;
     }
   };
+  const writeJsonFileAsync = (targetPath, payload) => {
+    if (!ensureDataDirSafe()) return;
+    const serialized = JSON.stringify(payload);
+    const tempPath = `${targetPath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    fs.promises.writeFile(tempPath, serialized, "utf-8").then(() => fs.promises.rename(tempPath, targetPath)).catch(() => {
+      fs.promises.unlink(tempPath).catch(() => {
+      });
+    });
+  };
   const loadUsersStore = () => {
-    if (usersMemoryCache) return usersMemoryCache;
+    if (usersMemoryCache && usersByNormalizedName) return usersMemoryCache;
     try {
       if (fs.existsSync(usersStorePath)) {
         const raw = fs.readFileSync(usersStorePath, "utf-8");
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           usersMemoryCache = parsed;
+          usersByNormalizedName = new Map(
+            usersMemoryCache.map((u) => [u.normalizedUsername, u])
+          );
           return usersMemoryCache;
         }
       }
     } catch {
     }
     usersMemoryCache = [];
+    usersByNormalizedName = /* @__PURE__ */ new Map();
     return usersMemoryCache;
   };
-  const saveUsersStore = (users) => {
+  const findUserByNormalizedName = (normalized) => {
+    loadUsersStore();
+    return usersByNormalizedName?.get(normalized);
+  };
+  const saveUsersStore = (users, upsertedRecord) => {
     usersMemoryCache = users;
-    try {
-      if (ensureDataDirSafe()) {
-        fs.writeFileSync(usersStorePath, JSON.stringify(users, null, 2), "utf-8");
-      }
-    } catch {
+    if (!usersByNormalizedName) {
+      usersByNormalizedName = new Map(users.map((u) => [u.normalizedUsername, u]));
+    } else if (upsertedRecord) {
+      usersByNormalizedName.set(upsertedRecord.normalizedUsername, upsertedRecord);
     }
+    if (usersFlushTimer) {
+      clearTimeout(usersFlushTimer);
+    }
+    usersFlushTimer = setTimeout(() => {
+      usersFlushTimer = null;
+      writeJsonFileAsync(usersStorePath, usersMemoryCache);
+    }, 80);
   };
   const loadCatalogStore = () => {
     if (catalogMemoryCache) return catalogMemoryCache;
@@ -1361,6 +1499,7 @@ function createApiApp(rootDir = process.cwd()) {
         catalogMemoryCache = {
           catalogItems: Array.isArray(parsed.catalogItems) ? parsed.catalogItems : INITIAL_CATALOG_ITEMS,
           siteConfig: parsed.siteConfig ? { ...INITIAL_SITE_CONFIG, ...parsed.siteConfig } : INITIAL_SITE_CONFIG,
+          siteMedia: parsed.siteMedia && typeof parsed.siteMedia === "object" ? parsed.siteMedia : {},
           updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : (/* @__PURE__ */ new Date()).toISOString()
         };
         return catalogMemoryCache;
@@ -1370,25 +1509,22 @@ function createApiApp(rootDir = process.cwd()) {
     const initial = {
       catalogItems: INITIAL_CATALOG_ITEMS,
       siteConfig: INITIAL_SITE_CONFIG,
+      siteMedia: {},
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     catalogMemoryCache = initial;
-    try {
-      if (ensureDataDirSafe()) {
-        fs.writeFileSync(catalogStorePath, JSON.stringify(initial, null, 2), "utf-8");
-      }
-    } catch {
-    }
+    writeJsonFileAsync(catalogStorePath, initial);
     return initial;
   };
   const saveCatalogStore = (data) => {
     catalogMemoryCache = data;
-    try {
-      if (ensureDataDirSafe()) {
-        fs.writeFileSync(catalogStorePath, JSON.stringify(data, null, 2), "utf-8");
-      }
-    } catch {
+    if (catalogFlushTimer) {
+      clearTimeout(catalogFlushTimer);
     }
+    catalogFlushTimer = setTimeout(() => {
+      catalogFlushTimer = null;
+      writeJsonFileAsync(catalogStorePath, catalogMemoryCache);
+    }, 50);
   };
   const loadOrdersStore = () => {
     if (ordersMemoryCache) return ordersMemoryCache;
@@ -1408,12 +1544,40 @@ function createApiApp(rootDir = process.cwd()) {
   };
   const saveOrdersStore = (orders) => {
     ordersMemoryCache = orders;
+    if (ordersFlushTimer) {
+      clearTimeout(ordersFlushTimer);
+    }
+    ordersFlushTimer = setTimeout(() => {
+      ordersFlushTimer = null;
+      writeJsonFileAsync(ordersStorePath, ordersMemoryCache);
+    }, 60);
+  };
+  const loadReviewsStore = () => {
+    if (reviewsMemoryCache) return reviewsMemoryCache;
     try {
-      if (ensureDataDirSafe()) {
-        fs.writeFileSync(ordersStorePath, JSON.stringify(orders, null, 2), "utf-8");
+      if (fs.existsSync(reviewsStorePath)) {
+        const raw = fs.readFileSync(reviewsStorePath, "utf-8");
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          reviewsMemoryCache = parsed;
+          return reviewsMemoryCache;
+        }
       }
     } catch {
     }
+    reviewsMemoryCache = [...INITIAL_SAMPLE_REVIEWS];
+    writeJsonFileAsync(reviewsStorePath, reviewsMemoryCache);
+    return reviewsMemoryCache;
+  };
+  const saveReviewsStore = (reviews) => {
+    reviewsMemoryCache = reviews;
+    if (reviewsFlushTimer) {
+      clearTimeout(reviewsFlushTimer);
+    }
+    reviewsFlushTimer = setTimeout(() => {
+      reviewsFlushTimer = null;
+      writeJsonFileAsync(reviewsStorePath, reviewsMemoryCache);
+    }, 60);
   };
   const requireAuth = (req, res, next) => {
     const token = extractBearerToken(req);
@@ -1522,7 +1686,7 @@ function createApiApp(rootDir = process.cwd()) {
   app2.get("/api/auth/status", (_req, res) => {
     res.json({ ok: true });
   });
-  app2.post("/api/auth/register", (req, res) => {
+  app2.post("/api/auth/register", async (req, res) => {
     const rawUsername = typeof req.body?.username === "string" ? req.body.username : "";
     const rawPassword = typeof req.body?.password === "string" ? req.body.password : "";
     const userCheck = validateUsername(rawUsername);
@@ -1539,6 +1703,7 @@ function createApiApp(rootDir = process.cwd()) {
     const normalized = normalizeUsername(trimmedUsername);
     const users = loadUsersStore();
     const isAdminAccount = isAdminUsername(trimmedUsername);
+    const canonicalDisplay = normalized === normalizeUsername(ADMIN_USERNAME) ? ADMIN_USERNAME : trimmedUsername;
     const adminEnvPass = getAdminEnvPassword();
     if (isAdminAccount && adminEnvPass.length > 0) {
       if (!verifyTimingSafeString(rawPassword, adminEnvPass)) {
@@ -1548,8 +1713,8 @@ function createApiApp(rootDir = process.cwd()) {
         return;
       }
       const adminUser = {
-        id: "admin_servisoftgsm",
-        username: ADMIN_USERNAME,
+        id: `admin_${normalized.replace(/[^a-z0-9]/g, "_")}`,
+        username: canonicalDisplay,
         role: "admin",
         createdAt: (/* @__PURE__ */ new Date()).toISOString()
       };
@@ -1560,9 +1725,9 @@ function createApiApp(rootDir = process.cwd()) {
       res.status(201).json({ token: token2, user: adminUser });
       return;
     }
-    const existing = users.find((u) => u.normalizedUsername === normalized);
+    const existing = findUserByNormalizedName(normalized);
     if (existing) {
-      if (verifyPassword(rawPassword, existing.salt, existing.passwordHash)) {
+      if (await verifyPasswordAsync(rawPassword, existing.salt, existing.passwordHash)) {
         const role = isAdminUsername(existing.username) ? "admin" : "user";
         const token2 = signSessionToken(
           { sub: existing.id, username: existing.username, role },
@@ -1579,10 +1744,33 @@ function createApiApp(rootDir = process.cwd()) {
       });
       return;
     }
-    const { salt, hash } = hashPassword(rawPassword);
+    const { salt, hash } = await hashPasswordAsync(rawPassword);
+    const concurrentExisting = findUserByNormalizedName(normalized);
+    if (concurrentExisting) {
+      if (await verifyPasswordAsync(
+        rawPassword,
+        concurrentExisting.salt,
+        concurrentExisting.passwordHash
+      )) {
+        const role = isAdminUsername(concurrentExisting.username) ? "admin" : "user";
+        const token2 = signSessionToken(
+          { sub: concurrentExisting.id, username: concurrentExisting.username, role },
+          SESSION_SECRET
+        );
+        res.status(201).json({
+          token: token2,
+          user: { ...toPublicUser(concurrentExisting), role }
+        });
+        return;
+      }
+      res.status(409).json({
+        error: "Este nombre de usuario ya est\xE1 registrado. Inicia sesi\xF3n con su contrase\xF1a."
+      });
+      return;
+    }
     const newRecord = {
       id: `usr_${crypto2.randomBytes(8).toString("hex")}`,
-      username: isAdminAccount ? ADMIN_USERNAME : trimmedUsername,
+      username: canonicalDisplay,
       normalizedUsername: normalized,
       role: isAdminAccount ? "admin" : "user",
       salt,
@@ -1590,7 +1778,7 @@ function createApiApp(rootDir = process.cwd()) {
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     users.push(newRecord);
-    saveUsersStore(users);
+    saveUsersStore(users, newRecord);
     const token = signSessionToken(
       { sub: newRecord.id, username: newRecord.username, role: newRecord.role },
       SESSION_SECRET
@@ -1600,7 +1788,7 @@ function createApiApp(rootDir = process.cwd()) {
       user: toPublicUser(newRecord)
     });
   });
-  app2.post("/api/auth/login", (req, res) => {
+  app2.post("/api/auth/login", async (req, res) => {
     const rawUsername = typeof req.body?.username === "string" ? req.body.username : "";
     const rawPassword = typeof req.body?.password === "string" ? req.body.password : "";
     const userCheck = validateUsername(rawUsername);
@@ -1616,6 +1804,7 @@ function createApiApp(rootDir = process.cwd()) {
     const trimmedUsername = rawUsername.trim();
     const normalized = normalizeUsername(trimmedUsername);
     const isAdminAccount = isAdminUsername(trimmedUsername);
+    const canonicalDisplay = normalized === normalizeUsername(ADMIN_USERNAME) ? ADMIN_USERNAME : trimmedUsername;
     const adminEnvPass = getAdminEnvPassword();
     if (isAdminAccount && adminEnvPass.length > 0) {
       if (!verifyTimingSafeString(rawPassword, adminEnvPass)) {
@@ -1623,8 +1812,8 @@ function createApiApp(rootDir = process.cwd()) {
         return;
       }
       const adminUser = {
-        id: "admin_servisoftgsm",
-        username: ADMIN_USERNAME,
+        id: `admin_${normalized.replace(/[^a-z0-9]/g, "_")}`,
+        username: canonicalDisplay,
         role: "admin",
         createdAt: (/* @__PURE__ */ new Date()).toISOString()
       };
@@ -1636,21 +1825,30 @@ function createApiApp(rootDir = process.cwd()) {
       return;
     }
     const users = loadUsersStore();
-    let match = users.find((u) => u.normalizedUsername === normalized);
+    let match = findUserByNormalizedName(normalized);
     if (!match) {
-      const { salt, hash } = hashPassword(rawPassword);
-      match = {
-        id: `usr_${crypto2.randomBytes(8).toString("hex")}`,
-        username: isAdminAccount ? ADMIN_USERNAME : trimmedUsername,
-        normalizedUsername: normalized,
-        role: isAdminAccount ? "admin" : "user",
-        salt,
-        passwordHash: hash,
-        createdAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      users.push(match);
-      saveUsersStore(users);
-    } else if (!verifyPassword(rawPassword, match.salt, match.passwordHash)) {
+      const { salt, hash } = await hashPasswordAsync(rawPassword);
+      const concurrentMatch = findUserByNormalizedName(normalized);
+      if (concurrentMatch) {
+        match = concurrentMatch;
+        if (!await verifyPasswordAsync(rawPassword, match.salt, match.passwordHash)) {
+          res.status(401).json({ error: "Usuario o contrase\xF1a incorrectos." });
+          return;
+        }
+      } else {
+        match = {
+          id: `usr_${crypto2.randomBytes(8).toString("hex")}`,
+          username: canonicalDisplay,
+          normalizedUsername: normalized,
+          role: isAdminAccount ? "admin" : "user",
+          salt,
+          passwordHash: hash,
+          createdAt: (/* @__PURE__ */ new Date()).toISOString()
+        };
+        users.push(match);
+        saveUsersStore(users, match);
+      }
+    } else if (!await verifyPasswordAsync(rawPassword, match.salt, match.passwordHash)) {
       res.status(401).json({ error: "Usuario o contrase\xF1a incorrectos." });
       return;
     }
@@ -1675,8 +1873,53 @@ function createApiApp(rootDir = process.cwd()) {
       }
     });
   });
+  app2.post("/api/auth/google-session", async (req, res) => {
+    const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const rawUid = typeof req.body?.uid === "string" ? req.body.uid.trim() : "";
+    const emailCheck = validateUsername(rawEmail);
+    if (!emailCheck.valid || !rawEmail.includes("@")) {
+      res.status(400).json({ error: "Correo de Google inv\xE1lido para sincronizar la sesi\xF3n." });
+      return;
+    }
+    const normalized = normalizeUsername(rawEmail);
+    const isAdmin = isAdminUsername(rawEmail);
+    const users = loadUsersStore();
+    let match = findUserByNormalizedName(normalized);
+    if (!match) {
+      const { salt, hash } = await hashPasswordAsync(
+        `google_oauth_${rawUid || crypto2.randomBytes(12).toString("hex")}`
+      );
+      match = {
+        id: isAdmin ? `admin_${normalized.replace(/[^a-z0-9]/g, "_")}` : rawUid && /^[a-zA-Z0-9_-]{4,64}$/.test(rawUid) ? `usr_g_${rawUid.slice(0, 32)}` : `usr_${crypto2.randomBytes(8).toString("hex")}`,
+        username: rawEmail,
+        normalizedUsername: normalized,
+        role: isAdmin ? "admin" : "user",
+        salt,
+        passwordHash: hash,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      users.push(match);
+      saveUsersStore(users, match);
+    } else if (isAdmin && match.role !== "admin") {
+      match.role = "admin";
+      saveUsersStore(users, match);
+    }
+    const role = isAdmin ? "admin" : match.role;
+    const token = signSessionToken(
+      { sub: match.id, username: match.username, role },
+      SESSION_SECRET
+    );
+    res.json({
+      token,
+      user: {
+        ...toPublicUser(match),
+        role
+      }
+    });
+  });
   app2.get("/api/catalog", (_req, res) => {
     const store = loadCatalogStore();
+    res.setHeader("Cache-Control", "public, max-age=5, stale-while-revalidate=30");
     res.json(store);
   });
   app2.post("/api/catalog", requireAdmin, (req, res) => {
@@ -1744,6 +1987,12 @@ function createApiApp(rootDir = process.cwd()) {
       legalJurisdiction: typeof body.legalJurisdiction === "string" && body.legalJurisdiction.trim().length >= 2 ? body.legalJurisdiction.trim().slice(0, 120) : store.siteConfig.legalJurisdiction,
       legalTaxId: typeof body.legalTaxId === "string" && body.legalTaxId.trim().length >= 2 ? body.legalTaxId.trim().slice(0, 60) : store.siteConfig.legalTaxId,
       legalAddress: typeof body.legalAddress === "string" && body.legalAddress.trim().length >= 2 ? body.legalAddress.trim().slice(0, 200) : store.siteConfig.legalAddress,
+      deliveryEstimates: {
+        licenses: typeof body.deliveryEstimates?.licenses === "string" && body.deliveryEstimates.licenses.trim().length >= 2 ? body.deliveryEstimates.licenses.trim().slice(0, 100) : store.siteConfig.deliveryEstimates?.licenses || DEFAULT_DELIVERY_ESTIMATES.licenses,
+        remoteServices: typeof body.deliveryEstimates?.remoteServices === "string" && body.deliveryEstimates.remoteServices.trim().length >= 2 ? body.deliveryEstimates.remoteServices.trim().slice(0, 100) : store.siteConfig.deliveryEstimates?.remoteServices || DEFAULT_DELIVERY_ESTIMATES.remoteServices,
+        carrierUnlocks: typeof body.deliveryEstimates?.carrierUnlocks === "string" && body.deliveryEstimates.carrierUnlocks.trim().length >= 2 ? body.deliveryEstimates.carrierUnlocks.trim().slice(0, 100) : store.siteConfig.deliveryEstimates?.carrierUnlocks || DEFAULT_DELIVERY_ESTIMATES.carrierUnlocks,
+        toolsAndGuides: typeof body.deliveryEstimates?.toolsAndGuides === "string" && body.deliveryEstimates.toolsAndGuides.trim().length >= 2 ? body.deliveryEstimates.toolsAndGuides.trim().slice(0, 100) : store.siteConfig.deliveryEstimates?.toolsAndGuides || DEFAULT_DELIVERY_ESTIMATES.toolsAndGuides
+      },
       socialLinks: store.siteConfig.socialLinks
     };
     store.siteConfig = updatedConfig;
@@ -1751,6 +2000,53 @@ function createApiApp(rootDir = process.cwd()) {
     saveCatalogStore(store);
     res.json({
       siteConfig: store.siteConfig,
+      updatedAt: store.updatedAt
+    });
+  });
+  app2.put("/api/site-media", requireAdmin, (req, res) => {
+    const body = req.body || {};
+    const slot = body.slot;
+    if (slot !== "hero" && slot !== "diag" && slot !== "license") {
+      res.status(400).json({ error: "Espacio de imagen inv\xE1lido." });
+      return;
+    }
+    const imageData = typeof body.imageData === "string" ? body.imageData.trim() : "";
+    if (imageData.length < 10 || imageData.length > 35e4) {
+      res.status(400).json({ error: "La imagen seleccionada excede el tama\xF1o permitido." });
+      return;
+    }
+    const altText = typeof body.altText === "string" && body.altText.trim().length >= 2 ? body.altText.trim().slice(0, 140) : "Imagen de muestra Servisoft GSM";
+    const store = loadCatalogStore();
+    store.siteMedia = {
+      ...store.siteMedia || {},
+      [slot]: {
+        slot,
+        imageData,
+        altText,
+        isCustom: true
+      }
+    };
+    store.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    saveCatalogStore(store);
+    res.json({
+      siteMedia: store.siteMedia,
+      updatedAt: store.updatedAt
+    });
+  });
+  app2.delete("/api/site-media/:slot", requireAdmin, (req, res) => {
+    const slot = String(req.params.slot || "");
+    if (slot !== "hero" && slot !== "diag" && slot !== "license") {
+      res.status(400).json({ error: "Espacio de imagen inv\xE1lido." });
+      return;
+    }
+    const store = loadCatalogStore();
+    if (store.siteMedia && slot in store.siteMedia) {
+      delete store.siteMedia[slot];
+    }
+    store.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    saveCatalogStore(store);
+    res.json({
+      siteMedia: store.siteMedia || {},
       updatedAt: store.updatedAt
     });
   });
@@ -1764,7 +2060,7 @@ function createApiApp(rootDir = process.cwd()) {
     const token = extractBearerToken(req);
     const verifiedSession = token ? verifySessionToken(token, SESSION_SECRET) : null;
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-    const randomCode = crypto2.randomBytes(3).toString("hex").toUpperCase();
+    const randomCode = crypto2.randomBytes(6).toString("hex").toUpperCase();
     const reference = `SG-${(/* @__PURE__ */ new Date()).getFullYear()}-${randomCode}`;
     const newOrder = {
       id: `ord_${crypto2.randomBytes(8).toString("hex")}`,
@@ -1785,19 +2081,103 @@ function createApiApp(rootDir = process.cwd()) {
     };
     const orders = loadOrdersStore();
     orders.unshift(newOrder);
-    saveOrdersStore(orders.slice(0, 500));
+    if (orders.length > 1e4) {
+      orders.length = 1e4;
+    }
+    saveOrdersStore(orders);
     res.status(201).json({
       order: {
         id: newOrder.id,
         reference: newOrder.reference,
+        itemId: newOrder.itemId,
         itemTitle: newOrder.itemTitle,
+        itemType: newOrder.itemType,
         priceLabel: newOrder.priceLabel,
         customerWhatsApp: newOrder.customerWhatsApp,
         customerEmail: newOrder.customerEmail,
+        deviceOrSerial: newOrder.deviceOrSerial,
+        notes: newOrder.notes,
+        accountUsername: newOrder.accountUsername,
         status: newOrder.status,
-        createdAt: newOrder.createdAt
+        createdAt: newOrder.createdAt,
+        updatedAt: newOrder.updatedAt
       }
     });
+  });
+  app2.get("/api/orders/lookup/:reference", (req, res) => {
+    const rawRef = String(req.params.reference || "").trim().toUpperCase();
+    if (!rawRef || rawRef.length < 4 || rawRef.length > 40) {
+      res.status(400).json({ error: "Ingresa un c\xF3digo de referencia v\xE1lido (ej. SG-2026-...)." });
+      return;
+    }
+    const match = loadOrdersStore().find((o) => o.reference.toUpperCase() === rawRef);
+    if (!match) {
+      res.status(404).json({
+        error: "No se encontr\xF3 ning\xFAn pedido con esa referencia. Verifica el c\xF3digo e int\xE9ntalo de nuevo."
+      });
+      return;
+    }
+    res.json({
+      order: {
+        id: match.id,
+        reference: match.reference,
+        itemId: match.itemId,
+        itemTitle: match.itemTitle,
+        itemType: match.itemType,
+        priceLabel: match.priceLabel,
+        status: match.status,
+        createdAt: match.createdAt,
+        updatedAt: match.updatedAt
+      }
+    });
+  });
+  app2.get("/api/orders/my", requireAuth, (req, res) => {
+    const session = req.authSession;
+    const normUser = normalizeUsername(session.username);
+    const orders = loadOrdersStore().filter((o) => {
+      const matchUser = normalizeUsername(o.accountUsername || "") === normUser;
+      const matchEmail = normalizeUsername(o.customerEmail || "") === normUser;
+      return matchUser || matchEmail;
+    });
+    res.json({ orders: orders.slice(0, 100) });
+  });
+  app2.patch("/api/orders/my/:id", requireAuth, (req, res) => {
+    const session = req.authSession;
+    const normUser = normalizeUsername(session.username);
+    const orderId = String(req.params.id || "").trim();
+    const orders = loadOrdersStore();
+    const idx = orders.findIndex((o) => o.id === orderId);
+    if (idx < 0) {
+      res.status(404).json({ error: "Pedido no encontrado." });
+      return;
+    }
+    const target = orders[idx];
+    const isOwner = normalizeUsername(target.accountUsername || "") === normUser || normalizeUsername(target.customerEmail || "") === normUser;
+    if (!isOwner) {
+      res.status(403).json({ error: "No tienes permiso para modificar este pedido." });
+      return;
+    }
+    if (target.status !== "pending") {
+      res.status(400).json({ error: "Solo se pueden modificar pedidos en estado pendiente." });
+      return;
+    }
+    const body = req.body || {};
+    if (body.status === "cancelled") {
+      orders[idx] = {
+        ...target,
+        status: "cancelled",
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+    } else {
+      orders[idx] = {
+        ...target,
+        deviceOrSerial: typeof body.deviceOrSerial === "string" ? body.deviceOrSerial.trim().slice(0, 120) : target.deviceOrSerial,
+        notes: typeof body.notes === "string" ? body.notes.trim().slice(0, 600) : target.notes,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+    }
+    saveOrdersStore(orders);
+    res.json({ order: orders[idx] });
   });
   app2.get("/api/orders", requireAdmin, (_req, res) => {
     const orders = loadOrdersStore();
@@ -1806,7 +2186,7 @@ function createApiApp(rootDir = process.cwd()) {
   app2.patch("/api/orders/:id", requireAdmin, (req, res) => {
     const orderId = String(req.params.id || "").trim();
     const nextStatus = req.body?.status;
-    if (nextStatus !== "pending" && nextStatus !== "delivered") {
+    if (nextStatus !== "pending" && nextStatus !== "in_progress" && nextStatus !== "delivered" && nextStatus !== "cancelled") {
       res.status(400).json({ error: "Estado de pedido inv\xE1lido." });
       return;
     }
@@ -1823,6 +2203,92 @@ function createApiApp(rootDir = process.cwd()) {
     };
     saveOrdersStore(orders);
     res.json({ order: orders[idx], orders });
+  });
+  app2.get("/api/reviews", (_req, res) => {
+    const reviews = loadReviewsStore();
+    res.json({ reviews });
+  });
+  app2.post("/api/reviews", (req, res) => {
+    const token = extractBearerToken(req);
+    const verifiedSession = token ? verifySessionToken(token, SESSION_SECRET) : null;
+    const isAdminSession = Boolean(
+      verifiedSession && verifiedSession.role === "admin" && isAdminUsername(verifiedSession.username)
+    );
+    const validation = validateCustomerReviewInput(req.body || {});
+    if (!validation.valid || !validation.sanitized) {
+      res.status(400).json({ error: validation.error || "Verifica los datos de tu comentario." });
+      return;
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const rawId = typeof req.body?.id === "string" && BLUEPRINT_CONSTRAINTS.ID_PATTERN.test(req.body.id) && req.body.id.length <= 120 ? req.body.id : `rev_${crypto2.randomBytes(6).toString("hex")}`;
+    const newReview = {
+      id: rawId,
+      ownerId: verifiedSession?.sub || "guest_buyer",
+      orderReference: validation.sanitized.orderReference,
+      itemTitle: validation.sanitized.itemTitle,
+      authorName: validation.sanitized.authorName,
+      rating: validation.sanitized.rating,
+      comment: validation.sanitized.comment,
+      isSample: isAdminSession ? Boolean(req.body?.isSample) : false,
+      isPublic: true,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    const reviews = loadReviewsStore();
+    const existingIdx = reviews.findIndex((r) => r.id === newReview.id);
+    if (existingIdx >= 0) {
+      reviews[existingIdx] = {
+        ...reviews[existingIdx],
+        ...newReview,
+        createdAt: reviews[existingIdx].createdAt
+      };
+    } else {
+      reviews.unshift(newReview);
+    }
+    if (reviews.length > 500) {
+      reviews.length = 500;
+    }
+    saveReviewsStore(reviews);
+    res.status(201).json({
+      review: newReview,
+      reviews
+    });
+  });
+  app2.put("/api/reviews/:id", requireAdmin, (req, res) => {
+    const reviewId = String(req.params.id || "").trim();
+    const reviews = loadReviewsStore();
+    const idx = reviews.findIndex((r) => r.id === reviewId);
+    if (idx < 0) {
+      res.status(404).json({ error: "Comentario no encontrado." });
+      return;
+    }
+    const existing = reviews[idx];
+    const validation = validateCustomerReviewInput({
+      orderReference: req.body?.orderReference ?? existing.orderReference,
+      itemTitle: req.body?.itemTitle ?? existing.itemTitle,
+      authorName: req.body?.authorName ?? existing.authorName,
+      rating: req.body?.rating ?? existing.rating,
+      comment: req.body?.comment ?? existing.comment,
+      isSample: req.body?.isSample ?? existing.isSample,
+      isPublic: req.body?.isPublic ?? existing.isPublic
+    });
+    if (!validation.valid || !validation.sanitized) {
+      res.status(400).json({ error: validation.error || "Datos de comentario inv\xE1lidos." });
+      return;
+    }
+    reviews[idx] = {
+      ...existing,
+      ...validation.sanitized,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    saveReviewsStore(reviews);
+    res.json({ review: reviews[idx], reviews });
+  });
+  app2.delete("/api/reviews/:id", requireAdmin, (req, res) => {
+    const reviewId = String(req.params.id || "").trim();
+    const reviews = loadReviewsStore().filter((r) => r.id !== reviewId);
+    saveReviewsStore(reviews);
+    res.json({ deletedId: reviewId, reviews });
   });
   app2.post("/api/hermes/chat", async (req, res) => {
     const rawMessage = typeof req.body?.message === "string" ? req.body.message.trim() : "";

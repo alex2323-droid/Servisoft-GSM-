@@ -19,6 +19,8 @@ import {
   Cloud,
   CloudOff,
   Image as ImageIcon,
+  Star,
+  Clock,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
@@ -36,6 +38,8 @@ import {
   CatalogItemType,
   AvailabilityStatus,
   SiteConfigRecord,
+  CustomerReviewRecord,
+  DEFAULT_DELIVERY_ESTIMATES,
   TOOL_CATEGORIES,
   LICENSE_CATEGORIES,
   TUTORIAL_CATEGORIES,
@@ -55,9 +59,22 @@ interface SyncResult {
   syncedToCloud: boolean;
 }
 
+export type AdminPanelTab = 'orders' | 'catalog' | 'company' | 'media' | 'reviews';
+
+export interface AdminReviewDraftInput {
+  id?: string;
+  authorName: string;
+  itemTitle: string;
+  orderReference: string;
+  rating: number;
+  comment: string;
+  isSample: boolean;
+}
+
 interface AdminPanelModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialTab?: AdminPanelTab;
   account: PublicUserAccount | null;
   authToken: string | null;
   user: User | null;
@@ -77,6 +94,9 @@ interface AdminPanelModalProps {
     altText: string
   ) => Promise<SyncResult>;
   onResetSiteMedia: (slot: SiteMediaSlot) => Promise<SyncResult>;
+  reviews: CustomerReviewRecord[];
+  onSaveReview: (review: AdminReviewDraftInput) => Promise<SyncResult>;
+  onDeleteReview: (reviewId: string) => Promise<SyncResult>;
 }
 
 interface MediaDraftState {
@@ -91,6 +111,7 @@ const MEDIA_SLOTS: SiteMediaSlot[] = ['hero', 'diag', 'license'];
 export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   isOpen,
   onClose,
+  initialTab = 'orders',
   account,
   authToken,
   user,
@@ -106,8 +127,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   siteMedia,
   onSaveSiteMedia,
   onResetSiteMedia,
+  reviews,
+  onSaveReview,
+  onDeleteReview,
 }) => {
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'company' | 'media'>('orders');
+  const [activeTab, setActiveTab] = useState<AdminPanelTab>(initialTab);
   const [filterType, setFilterType] = useState<CatalogItemType>('service');
   const [editingItem, setEditingItem] = useState<CatalogItemRecord | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
@@ -117,6 +141,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [connectingGoogle, setConnectingGoogle] = useState(false);
   const [orders, setOrders] = useState<ServiceOrderRecord[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
+
+  // Admin review editor state
+  const [editingReview, setEditingReview] = useState<AdminReviewDraftInput | null>(null);
+  const [savingReview, setSavingReview] = useState(false);
 
   const [mediaDrafts, setMediaDrafts] = useState<Record<SiteMediaSlot, MediaDraftState>>({
     hero: { imageData: siteMedia.hero.imageData, altText: siteMedia.hero.altText, dirty: false },
@@ -133,7 +161,19 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const adminEmailsLabel = adminGoogleEmails.join(' o ');
 
   useEffect(() => {
-    setConfigDraft(siteConfig);
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
+
+  useEffect(() => {
+    setConfigDraft({
+      ...siteConfig,
+      deliveryEstimates: {
+        ...DEFAULT_DELIVERY_ESTIMATES,
+        ...(siteConfig.deliveryEstimates || {}),
+      },
+    });
   }, [siteConfig]);
 
   useEffect(() => {
@@ -613,15 +653,27 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         </div>
 
         {/* Cloud Sync Banner */}
-        {isGoogleAdmin ? (
+        {isGoogleAdmin || (isAdminAccount && Boolean(authToken)) ? (
           <div className="p-3.5 rounded-xl bg-emerald-950/45 border border-emerald-500/35 flex flex-wrap items-center justify-between gap-3 text-sm text-emerald-100">
             <div className="flex items-center gap-2.5">
               <Cloud className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>
-                <strong>Sincronización global activa</strong> ({user?.email}). Todos los cambios que
-                guardes aquí se actualizarán en la web, el APK de Android y la app de PC.
+                <strong>Sincronización activa</strong> (
+                {user?.email || account?.username || 'Administrador'}). Todos los cambios que
+                guardes aquí se publican en el servidor y se actualizan en la plataforma.
               </span>
             </div>
+            {!isGoogleAdmin && (
+              <button
+                type="button"
+                onClick={() => void handleConnectGoogleAdmin()}
+                disabled={connectingGoogle}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-100 rounded-lg transition-colors shrink-0 cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>{connectingGoogle ? 'Conectando...' : 'Vincular Google (opcional)'}</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="p-3.5 rounded-xl bg-amber-950/50 border border-amber-500/45 flex flex-wrap items-center justify-between gap-3 text-sm text-amber-100">
@@ -630,7 +682,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               <span>
                 {user
                   ? `Estás conectado con ${user.email}, que no tiene permisos globales. Cambia a ${adminEmailsLabel} para que tus cambios aparezcan en la web, el APK y la app de PC.`
-                  : `Modo local: los cambios que hagas sin conectar una cuenta Google autorizada (${adminEmailsLabel}) NO aparecerán en la web ni en las demás apps.`}
+                  : `Inicia sesión con tu cuenta administradora (${adminEmailsLabel}) para sincronizar tus cambios en toda la plataforma.`}
               </span>
             </div>
             <button
@@ -701,7 +753,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              setConfigDraft(siteConfig);
+              setConfigDraft({
+                ...siteConfig,
+                deliveryEstimates: {
+                  ...DEFAULT_DELIVERY_ESTIMATES,
+                  ...(siteConfig.deliveryEstimates || {}),
+                },
+              });
               setActiveTab('company');
             }}
             className={`px-4 py-2 text-sm font-semibold rounded-xl transition-colors cursor-pointer ${
@@ -710,7 +768,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 : 'bg-[#080914] text-[#E5E7EB] hover:bg-white/10'
             }`}
           >
-            Contacto, WhatsApp y legales
+            Contacto, tiempos de entrega y legales
           </button>
           <button
             type="button"
@@ -723,6 +781,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           >
             <ImageIcon className="w-4 h-4" />
             <span>Imágenes de muestra</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('reviews')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl transition-colors cursor-pointer ${
+              activeTab === 'reviews'
+                ? 'bg-[#3535D9] text-white'
+                : 'bg-[#080914] text-[#E5E7EB] hover:bg-white/10'
+            }`}
+          >
+            <Star className="w-4 h-4 text-amber-400" />
+            <span>Comentarios ({reviews.length})</span>
           </button>
         </div>
 
@@ -1167,6 +1237,124 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
             </div>
 
+            {/* Editable Delivery Estimates Section */}
+            <div className="pt-4 border-t border-white/10 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-white">
+                <Clock className="w-4 h-4 text-[#8F9BFF]" />
+                <span>Tiempos estimados de entrega (Editables en toda la página)</span>
+              </div>
+              <p className="text-xs text-[#E5E7EB]/75">
+                Estos tiempos se muestran automáticamente en la portada, en cada pedido de compra, en
+                Mis Pedidos y en la consulta rápida por código de referencia.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm text-[#E5E7EB] mb-1">
+                    Licencias digitales y recarga de créditos
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={
+                      configDraft.deliveryEstimates?.licenses ??
+                      DEFAULT_DELIVERY_ESTIMATES.licenses
+                    }
+                    onChange={(e) =>
+                      setConfigDraft({
+                        ...configDraft,
+                        deliveryEstimates: {
+                          ...DEFAULT_DELIVERY_ESTIMATES,
+                          ...(configDraft.deliveryEstimates || {}),
+                          licenses: e.target.value,
+                        },
+                      })
+                    }
+                    placeholder="Ej. 5 a 15 minutos (Entrega digital)"
+                    className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm text-[#E5E7EB] mb-1">
+                    Servicios remotos y asesorías 1 a 1
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={
+                      configDraft.deliveryEstimates?.remoteServices ??
+                      DEFAULT_DELIVERY_ESTIMATES.remoteServices
+                    }
+                    onChange={(e) =>
+                      setConfigDraft({
+                        ...configDraft,
+                        deliveryEstimates: {
+                          ...DEFAULT_DELIVERY_ESTIMATES,
+                          ...(configDraft.deliveryEstimates || {}),
+                          remoteServices: e.target.value,
+                        },
+                      })
+                    }
+                    placeholder="Ej. 15 a 45 minutos (Coordinación por WhatsApp)"
+                    className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm text-[#E5E7EB] mb-1">
+                    Desbloqueo de red iPhone por operadora
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={
+                      configDraft.deliveryEstimates?.carrierUnlocks ??
+                      DEFAULT_DELIVERY_ESTIMATES.carrierUnlocks
+                    }
+                    onChange={(e) =>
+                      setConfigDraft({
+                        ...configDraft,
+                        deliveryEstimates: {
+                          ...DEFAULT_DELIVERY_ESTIMATES,
+                          ...(configDraft.deliveryEstimates || {}),
+                          carrierUnlocks: e.target.value,
+                        },
+                      })
+                    }
+                    placeholder="Ej. 24 a 72 horas hábiles según operadora"
+                    className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm text-[#E5E7EB] mb-1">
+                    Herramientas y guías técnicas
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={
+                      configDraft.deliveryEstimates?.toolsAndGuides ??
+                      DEFAULT_DELIVERY_ESTIMATES.toolsAndGuides
+                    }
+                    onChange={(e) =>
+                      setConfigDraft({
+                        ...configDraft,
+                        deliveryEstimates: {
+                          ...DEFAULT_DELIVERY_ESTIMATES,
+                          ...(configDraft.deliveryEstimates || {}),
+                          toolsAndGuides: e.target.value,
+                        },
+                      })
+                    }
+                    placeholder="Ej. Acceso inmediato tras confirmación"
+                    className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white"
+                  />
+                </div>
+              </div>
+            </div>
+
             <div className="flex justify-end pt-2">
               <button
                 type="submit"
@@ -1301,6 +1489,301 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'reviews' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1 max-w-2xl">
+                <h3 className="text-base font-bold text-white">
+                  Comentarios del carrusel inferior
+                </h3>
+                <p className="text-sm text-[#E5E7EB]/75">
+                  Aquí puedes editar o eliminar los comentarios de muestra y agregar comentarios
+                  reales directamente desde la página, además de moderar las opiniones que dejan los
+                  clientes tras comprar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setEditingReview({
+                    authorName: '',
+                    itemTitle: 'UnlockTool — Licencia Digital',
+                    orderReference: `SG-2026-REAL${Math.floor(10 + Math.random() * 89)}`,
+                    rating: 5,
+                    comment: '',
+                    isSample: false,
+                  })
+                }
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-[#3535D9] hover:bg-[#2929B8] text-white rounded-xl transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Agregar comentario real</span>
+              </button>
+            </div>
+
+            {editingReview && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSavingReview(true);
+                  setFeedbackMsg(null);
+                  try {
+                    const result = await onSaveReview(editingReview);
+                    setEditingReview(null);
+                    setFeedbackMsg(
+                      result.syncedToCloud
+                        ? {
+                            type: 'ok',
+                            text: 'Comentario publicado y sincronizado en el carrusel de toda la plataforma.',
+                          }
+                        : {
+                            type: 'ok',
+                            text: 'Comentario guardado en el carrusel.',
+                          }
+                    );
+                  } catch (err) {
+                    setFeedbackMsg({
+                      type: 'err',
+                      text:
+                        err instanceof Error ? err.message : 'No se pudo guardar el comentario.',
+                    });
+                  } finally {
+                    setSavingReview(false);
+                  }
+                }}
+                className="p-5 rounded-xl bg-[#080914] border border-[#3535D9]/60 space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <h4 className="text-base font-bold text-white">
+                    {editingReview.id ? 'Editar comentario' : 'Nuevo comentario para el carrusel'}
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setEditingReview(null)}
+                    className="text-sm text-[#E5E7EB]/70 hover:text-white cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-sm text-[#E5E7EB] mb-1">
+                      Nombre del cliente o taller
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      value={editingReview.authorName}
+                      onChange={(e) =>
+                        setEditingReview({ ...editingReview, authorName: e.target.value })
+                      }
+                      placeholder="Ej. Taller GSM Pro"
+                      className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm text-[#E5E7EB] mb-1">
+                      Servicio o licencia adquirida
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={140}
+                      value={editingReview.itemTitle}
+                      onChange={(e) =>
+                        setEditingReview({ ...editingReview, itemTitle: e.target.value })
+                      }
+                      placeholder="Ej. UnlockTool — Licencia Digital"
+                      className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm text-[#E5E7EB] mb-1">
+                      Código de pedido (Referencia)
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={40}
+                      value={editingReview.orderReference}
+                      onChange={(e) =>
+                        setEditingReview({
+                          ...editingReview,
+                          orderReference: e.target.value.toUpperCase(),
+                        })
+                      }
+                      placeholder="Ej. SG-2026-AB12CD"
+                      className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-[#E5E7EB]">Puntuación (1 a 5 estrellas):</span>
+                    <div className="inline-flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((starVal) => (
+                        <button
+                          key={starVal}
+                          type="button"
+                          onClick={() =>
+                            setEditingReview({ ...editingReview, rating: starVal })
+                          }
+                          className="p-1 rounded hover:bg-white/10 transition-colors cursor-pointer"
+                        >
+                          <Star
+                            className={`w-5 h-5 ${
+                              starVal <= editingReview.rating
+                                ? 'text-amber-400 fill-amber-400'
+                                : 'text-white/25'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-sm text-[#E5E7EB] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editingReview.isSample}
+                      onChange={(e) =>
+                        setEditingReview({ ...editingReview, isSample: e.target.checked })
+                      }
+                      className="h-4 w-4 accent-[#3535D9]"
+                    />
+                    <span>Marcar como comentario de muestra (desmárcalo para que sea Real)</span>
+                  </label>
+                </div>
+
+                <div>
+                  <label className="block text-sm text-[#E5E7EB] mb-1">
+                    Texto del comentario
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    maxLength={500}
+                    value={editingReview.comment}
+                    onChange={(e) =>
+                      setEditingReview({ ...editingReview, comment: e.target.value })
+                    }
+                    placeholder="Escribe el comentario real del cliente..."
+                    className="w-full px-3 py-2 text-sm bg-[#10102D] border border-white/15 rounded-lg text-white"
+                  />
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingReview}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold bg-[#3535D9] hover:bg-[#2929B8] disabled:opacity-60 text-white rounded-xl transition-colors cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{savingReview ? 'Guardando...' : 'Guardar comentario'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="divide-y divide-white/10 border border-white/10 rounded-xl bg-[#080914]">
+              {reviews.length === 0 ? (
+                <div className="p-8 text-center text-sm text-[#E5E7EB]/70">
+                  No hay comentarios activos en el carrusel. Pulsa "Agregar comentario real" arriba.
+                </div>
+              ) : (
+                reviews.map((rev) => (
+                  <div
+                    key={rev.id}
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+                        <span className="inline-flex items-center gap-0.5">
+                          {[1, 2, 3, 4, 5].map((starIndex) => (
+                            <Star
+                              key={starIndex}
+                              className={`w-3.5 h-3.5 ${
+                                starIndex <= rev.rating
+                                  ? 'text-amber-400 fill-amber-400'
+                                  : 'text-white/20'
+                              }`}
+                            />
+                          ))}
+                        </span>
+                        <span className="font-bold text-white">{rev.authorName}</span>
+                        <span aria-hidden="true" className="text-white/30">
+                          ·
+                        </span>
+                        <span className="text-[#9BA7FF]">{rev.itemTitle}</span>
+                        <span aria-hidden="true" className="text-white/30">
+                          ·
+                        </span>
+                        <span
+                          className={
+                            rev.isSample
+                              ? 'text-amber-300 font-semibold'
+                              : 'text-emerald-400 font-semibold'
+                          }
+                        >
+                          {rev.isSample ? 'Comentario de muestra' : `Real (${rev.orderReference})`}
+                        </span>
+                      </div>
+                      <p className="text-sm text-[#E5E7EB]/85 leading-relaxed">"{rev.comment}"</p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingReview({
+                            id: rev.id,
+                            authorName: rev.authorName,
+                            itemTitle: rev.itemTitle,
+                            orderReference: rev.orderReference,
+                            rating: rev.rating,
+                            comment: rev.comment,
+                            isSample: rev.isSample,
+                          })
+                        }
+                        className="px-3.5 py-2 text-sm font-medium bg-[#10102D] hover:bg-[#3535D9] text-white border border-white/15 rounded-lg transition-colors cursor-pointer"
+                      >
+                        {rev.isSample ? 'Reemplazar por real' : 'Editar'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await onDeleteReview(rev.id);
+                            setFeedbackMsg({
+                              type: 'ok',
+                              text: 'Comentario eliminado del carrusel.',
+                            });
+                          } catch (err) {
+                            setFeedbackMsg({
+                              type: 'err',
+                              text:
+                                err instanceof Error
+                                  ? err.message
+                                  : 'No se pudo eliminar el comentario.',
+                            });
+                          }
+                        }}
+                        aria-label={`Eliminar comentario de ${rev.authorName}`}
+                        className="p-2 text-red-400 hover:bg-red-950/50 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         )}

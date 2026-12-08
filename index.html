@@ -21,6 +21,47 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var host = (window.location.hostname || '').trim().toLowerCase();
+          if (
+            host !== 'servisoft-gsm.vercel.app' &&
+            host !== 'alxoffice.vercel.app' &&
+            (/^servisoft-gsm-[a-z0-9-]+\.vercel\.app$/.test(host) ||
+              /tienda8\.vercel\.app$/.test(host))
+          ) {
+            window.location.replace(
+              'https://servisoft-gsm.vercel.app' +
+                window.location.pathname +
+                window.location.search +
+                window.location.hash
+            );
+            return;
+          }
+          var migKey = 'servisoft_sw_migration_v102';
+          if (!localStorage.getItem(migKey)) {
+            localStorage.setItem(migKey, '1');
+            if ('caches' in window) {
+              caches.keys().then(function (keys) {
+                keys.forEach(function (k) {
+                  if (k !== 'servisoft-gsm-v1.0.2') {
+                    caches.delete(k);
+                  }
+                });
+              });
+            }
+            if ('serviceWorker' in navigator) {
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                regs.forEach(function (reg) {
+                  reg.update();
+                });
+              });
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

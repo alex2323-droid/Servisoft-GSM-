@@ -1,7 +1,5 @@
-const CACHE_NAME = 'servisoft-gsm-v1.0.1';
+const CACHE_NAME = 'servisoft-gsm-v1.0.2';
 const STATIC_ASSETS = [
-  '/',
-  '/index.html',
   '/manifest.json',
   '/assets/aistudio/IMG-20261204-WA0049_35faeed8.jpg',
   '/assets/aistudio/IMG-20261204-WA0050_85ca8531.jpg',

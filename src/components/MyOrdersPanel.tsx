@@ -17,6 +17,9 @@ import {
   ArrowRight,
   ClipboardList,
   AlertCircle,
+  Copy,
+  Check,
+  Star,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
@@ -31,7 +34,11 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { PublicUserAccount } from '../utils/authLogic';
-import { SiteConfigRecord, buildWhatsAppLink } from '../utils/catalogLogic';
+import {
+  SiteConfigRecord,
+  buildWhatsAppLink,
+  resolveEstimatedDeliveryTime,
+} from '../utils/catalogLogic';
 import {
   FirestoreUserOrder,
   ServiceOrderStatus,
@@ -39,11 +46,13 @@ import {
   getOrderStatusMeta,
   getOrderTypeLabel,
 } from '../utils/orderLogic';
+import { PostPurchaseReviewSubmission } from './ServiceOrderModal';
 
 interface MyOrdersPanelProps {
   user: User | null;
   authReady: boolean;
   account: PublicUserAccount | null;
+  authToken?: string | null;
   siteConfig: SiteConfigRecord;
   onSignInWithGoogle: () => Promise<void>;
   onSignOutGoogle: () => Promise<void>;
@@ -51,6 +60,7 @@ interface MyOrdersPanelProps {
   onAccountLogout: () => void;
   onNavigateToServices: () => void;
   onNavigateToLicenses: () => void;
+  onSubmitReview?: (submission: PostPurchaseReviewSubmission) => Promise<void>;
 }
 
 type StatusFilter = 'all' | 'pending' | 'in_progress' | 'completed' | 'cancelled';
@@ -88,6 +98,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
   user,
   authReady,
   account,
+  authToken = null,
   siteConfig,
   onSignInWithGoogle,
   onSignOutGoogle,
@@ -95,11 +106,14 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
   onAccountLogout,
   onNavigateToServices,
   onNavigateToLicenses,
+  onSubmitReview,
 }) => {
   const [serviceOrders, setServiceOrders] = useState<FirestoreUserOrder[]>([]);
   const [serviceRequests, setServiceRequests] = useState<FirestoreUserOrder[]>([]);
+  const [serverOrders, setServerOrders] = useState<FirestoreUserOrder[]>([]);
   const [ordersLoaded, setOrdersLoaded] = useState(false);
   const [requestsLoaded, setRequestsLoaded] = useState(false);
+  const [serverOrdersLoaded, setServerOrdersLoaded] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -113,8 +127,86 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [signingInGoogle, setSigningInGoogle] = useState(false);
 
+  // Copy reference & inline review form state
+  const [copiedReferenceId, setCopiedReferenceId] = useState<string | null>(null);
+  const [reviewingOrderId, setReviewingOrderId] = useState<string | null>(null);
+  const [reviewAuthorName, setReviewAuthorName] = useState('');
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+
   const uid = user?.uid ?? null;
   const emailVerified = user?.emailVerified ?? false;
+  const hasAnySession = Boolean(user || account);
+
+  // Load server orders for username/email authenticated sessions
+  useEffect(() => {
+    if (!authToken || !account) {
+      setServerOrders([]);
+      setServerOrdersLoaded(true);
+      return;
+    }
+
+    let cancelled = false;
+    setServerOrdersLoaded(false);
+
+    fetch('/api/orders/my', {
+      headers: { Authorization: `Bearer ${authToken}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            orders?: Array<{
+              id: string;
+              reference: string;
+              itemId: string;
+              itemTitle: string;
+              itemType: FirestoreUserOrder['itemType'];
+              priceLabel: string;
+              customerWhatsApp: string;
+              customerEmail: string;
+              deviceOrSerial: string;
+              notes: string;
+              status: ServiceOrderStatus;
+              createdAt: string;
+              updatedAt: string;
+            }>;
+          } | null
+        ) => {
+          if (cancelled) return;
+          if (data && Array.isArray(data.orders)) {
+            setServerOrders(
+              data.orders.map((o) => ({
+                id: o.id,
+                source: 'server_orders',
+                ownerId: account.id,
+                reference: o.reference,
+                itemId: o.itemId || '',
+                itemTitle: o.itemTitle || 'Servicio solicitado',
+                itemType: o.itemType || 'service',
+                priceLabel: o.priceLabel || 'Consultar tarifa',
+                customerWhatsApp: o.customerWhatsApp || '',
+                customerEmail: o.customerEmail || '',
+                deviceOrSerial: o.deviceOrSerial || '',
+                notes: o.notes || '',
+                status: o.status || 'pending',
+                createdAtMs: extractTimestampMs(o.createdAt),
+                updatedAtMs: extractTimestampMs(o.updatedAt),
+              }))
+            );
+          }
+          setServerOrdersLoaded(true);
+        }
+      )
+      .catch(() => {
+        if (!cancelled) setServerOrdersLoaded(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authToken, account]);
 
   // Live Firestore subscriptions for user's own service_orders and service_requests
   useEffect(() => {
@@ -212,8 +304,15 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
   }, [authReady, uid, emailVerified]);
 
   const allOrders = useMemo(() => {
-    return [...serviceOrders, ...serviceRequests].sort((a, b) => b.createdAtMs - a.createdAtMs);
-  }, [serviceOrders, serviceRequests]);
+    const byReference = new Map<string, FirestoreUserOrder>();
+    for (const item of [...serviceOrders, ...serviceRequests, ...serverOrders]) {
+      const key = item.reference || `${item.source}-${item.id}`;
+      if (!byReference.has(key) || item.source === 'service_orders') {
+        byReference.set(key, item);
+      }
+    }
+    return Array.from(byReference.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
+  }, [serviceOrders, serviceRequests, serverOrders]);
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -277,7 +376,10 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
     });
   }, [allOrders, searchQuery, statusFilter, typeFilter]);
 
-  const isLoading = !authReady || (Boolean(uid) && (!ordersLoaded || !requestsLoaded));
+  const isLoading =
+    !authReady ||
+    (Boolean(uid) && (!ordersLoaded || !requestsLoaded)) ||
+    (Boolean(account && authToken) && !serverOrdersLoaded);
 
   const handleGoogleConnect = async () => {
     setFeedback(null);
@@ -306,9 +408,61 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
   };
 
   const handleSaveOrderDetails = async (order: FirestoreUserOrder) => {
-    if (!uid || order.source !== 'service_orders') return;
     setFeedback(null);
     setMutatingId(order.id);
+
+    if (order.source === 'server_orders' && authToken) {
+      try {
+        const res = await fetch(`/api/orders/my/${encodeURIComponent(order.id)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({
+            deviceOrSerial: editDevice.trim().slice(0, 120),
+            notes: editNotes.trim().slice(0, 600),
+          }),
+        });
+        if (res.ok) {
+          setServerOrders((prev) =>
+            prev.map((item) =>
+              item.id === order.id
+                ? {
+                    ...item,
+                    deviceOrSerial: editDevice.trim().slice(0, 120),
+                    notes: editNotes.trim().slice(0, 600),
+                    updatedAtMs: Date.now(),
+                  }
+                : item
+            )
+          );
+          setEditingOrderId(null);
+          setFeedback({
+            type: 'ok',
+            text: `Detalles del pedido ${order.reference} actualizados correctamente.`,
+          });
+        } else {
+          setFeedback({
+            type: 'err',
+            text: 'No se pudieron actualizar los detalles del pedido.',
+          });
+        }
+      } catch {
+        setFeedback({
+          type: 'err',
+          text: 'Error de conexión al guardar los cambios del pedido.',
+        });
+      } finally {
+        setMutatingId(null);
+      }
+      return;
+    }
+
+    if (!uid || order.source !== 'service_orders') {
+      setMutatingId(null);
+      return;
+    }
     const path = `service_orders/${order.id}`;
     try {
       await updateDoc(doc(db, 'service_orders', order.id), {
@@ -329,9 +483,52 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
   };
 
   const handleCancelOrder = async (order: FirestoreUserOrder) => {
-    if (!uid || order.source !== 'service_orders') return;
     setFeedback(null);
     setMutatingId(order.id);
+
+    if (order.source === 'server_orders' && authToken) {
+      try {
+        const res = await fetch(`/api/orders/my/${encodeURIComponent(order.id)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ status: 'cancelled' }),
+        });
+        if (res.ok) {
+          setServerOrders((prev) =>
+            prev.map((item) =>
+              item.id === order.id ? { ...item, status: 'cancelled', updatedAtMs: Date.now() } : item
+            )
+          );
+          setConfirmCancelId(null);
+          setEditingOrderId(null);
+          setFeedback({
+            type: 'ok',
+            text: `El pedido ${order.reference} fue marcado como cancelado.`,
+          });
+        } else {
+          setFeedback({
+            type: 'err',
+            text: 'No se pudo cancelar el pedido.',
+          });
+        }
+      } catch {
+        setFeedback({
+          type: 'err',
+          text: 'Error de conexión al cancelar el pedido.',
+        });
+      } finally {
+        setMutatingId(null);
+      }
+      return;
+    }
+
+    if (!uid || order.source !== 'service_orders') {
+      setMutatingId(null);
+      return;
+    }
     const path = `service_orders/${order.id}`;
     try {
       await updateDoc(doc(db, 'service_orders', order.id), {
@@ -411,9 +608,9 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                 : 'Acceso a historial en la nube'}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-sm text-[#E5E7EB]/70 tabular-nums">
-              {user ? (
+              {hasAnySession ? (
                 <>
-                  <span>{user.email}</span>
+                  <span>{user?.email || account?.username}</span>
                   <span aria-hidden="true">·</span>
                   <span>{counts.total} registros totales</span>
                   <span aria-hidden="true">·</span>
@@ -423,8 +620,8 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                 </>
               ) : (
                 <span>
-                  Inicia sesión con tu cuenta de Google para recuperar y sincronizar tus pedidos
-                  guardados en la base de datos.
+                  Inicia sesión con tu usuario o con tu cuenta de Google para recuperar y
+                  sincronizar tus pedidos guardados.
                 </span>
               )}
             </div>
@@ -501,7 +698,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
         )}
 
         {/* Main Content Surface */}
-        {!user ? (
+        {!hasAnySession ? (
           <div className="bg-[#0E1028] border border-white/12 rounded-2xl p-8 sm:p-12 text-center space-y-5">
             <div className="w-12 h-12 mx-auto rounded-xl bg-[#3535D9]/20 border border-[#3535D9]/40 flex items-center justify-center text-[#9BA7FF]">
               <ClipboardList className="w-6 h-6" />
@@ -512,18 +709,25 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
               </h2>
               <p className="text-sm text-[#E5E7EB]/75 leading-relaxed">
                 Cada compra de licencia, servicio remoto, desbloqueo de red o consulta técnica queda
-                asociada de forma privada a tu cuenta verificada de Google para que puedas hacer
-                seguimiento en cualquier dispositivo.
+                asociada de forma privada a tu cuenta para que puedas hacer seguimiento en cualquier
+                momento.
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => void handleGoogleConnect()}
-                disabled={signingInGoogle}
-                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
+                onClick={onOpenAuthModal}
+                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] rounded-xl transition-colors cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
+                <span>Entrar con usuario y contraseña</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleGoogleConnect()}
+                disabled={signingInGoogle}
+                className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#080914] hover:bg-white/10 border border-white/15 disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
+              >
                 <span>{signingInGoogle ? 'Conectando...' : 'Iniciar sesión con Google'}</span>
               </button>
               <button
@@ -703,9 +907,16 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                   {filteredOrders.map((order) => {
                     const statusMeta = getOrderStatusMeta(order.status);
                     const isEditable =
-                      order.source === 'service_orders' && order.status === 'pending';
+                      (order.source === 'service_orders' || order.source === 'server_orders') &&
+                      order.status === 'pending';
                     const isEditing = editingOrderId === order.id;
                     const isConfirmingCancel = confirmCancelId === order.id;
+                    const isReviewing = reviewingOrderId === order.id;
+                    const estimatedDelivery = resolveEstimatedDeliveryTime(
+                      siteConfig,
+                      order.itemType === 'request' ? 'service' : order.itemType,
+                      order.itemTitle
+                    );
 
                     return (
                       <article
@@ -719,6 +930,32 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                               <span className="font-mono font-semibold text-white">
                                 {order.reference}
                               </span>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(order.reference);
+                                    setCopiedReferenceId(order.id);
+                                    setTimeout(() => setCopiedReferenceId(null), 2200);
+                                  } catch {
+                                    // ignore clipboard error
+                                  }
+                                }}
+                                aria-label={`Copiar referencia ${order.reference}`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#9BA7FF] hover:text-white bg-[#080914] border border-white/15 rounded-md transition-colors cursor-pointer"
+                              >
+                                {copiedReferenceId === order.id ? (
+                                  <>
+                                    <Check className="w-3 h-3 text-emerald-400" />
+                                    <span>Copiado</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3 h-3" />
+                                    <span>Copiar</span>
+                                  </>
+                                )}
+                              </button>
                               <span aria-hidden="true">·</span>
                               <span>{getOrderTypeLabel(order.itemType)}</span>
                               <span aria-hidden="true">·</span>
@@ -732,6 +969,13 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                             <h2 className="text-base sm:text-lg font-bold text-white leading-snug">
                               {order.itemTitle}
                             </h2>
+                            <div className="flex items-center gap-1.5 text-xs text-[#9BA7FF] pt-0.5">
+                              <Clock className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                Tiempo estimado de entrega:{' '}
+                                <strong className="text-white">{estimatedDelivery}</strong>
+                              </span>
+                            </div>
                           </div>
 
                           <div className="text-sm sm:text-base font-bold text-white tabular-nums shrink-0">
@@ -828,6 +1072,139 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                           </div>
                         )}
 
+                        {/* Inline Post-Purchase Review Form */}
+                        {isReviewing && onSubmitReview && (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const cleanAuthor = reviewAuthorName.trim();
+                              const cleanComment = reviewComment.trim();
+                              if (cleanAuthor.length < 2) {
+                                setFeedback({
+                                  type: 'err',
+                                  text: 'Indica tu nombre o el nombre de tu taller (mínimo 2 caracteres).',
+                                });
+                                return;
+                              }
+                              if (cleanComment.length < 5) {
+                                setFeedback({
+                                  type: 'err',
+                                  text: 'Escribe un comentario breve sobre tu compra (mínimo 5 caracteres).',
+                                });
+                                return;
+                              }
+                              setSubmittingReview(true);
+                              try {
+                                await onSubmitReview({
+                                  orderReference: order.reference,
+                                  itemTitle: order.itemTitle,
+                                  authorName: cleanAuthor,
+                                  rating: reviewRating,
+                                  comment: cleanComment,
+                                });
+                                setReviewingOrderId(null);
+                                setReviewComment('');
+                                setFeedback({
+                                  type: 'ok',
+                                  text: `¡Gracias! Tu comentario y puntuación de ${reviewRating} estrellas sobre ${order.itemTitle} ya se publicaron en el carrusel de la página.`,
+                                });
+                              } catch (err) {
+                                setFeedback({
+                                  type: 'err',
+                                  text:
+                                    err instanceof Error && err.message
+                                      ? err.message
+                                      : 'No se pudo publicar tu comentario.',
+                                });
+                              } finally {
+                                setSubmittingReview(false);
+                              }
+                            }}
+                            className="p-4 rounded-xl bg-[#080914] border border-white/12 space-y-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-white">
+                                Calificar pedido {order.reference}
+                              </span>
+                              <div className="inline-flex items-center gap-1">
+                                {[1, 2, 3, 4, 5].map((starVal) => (
+                                  <button
+                                    key={starVal}
+                                    type="button"
+                                    onClick={() => setReviewRating(starVal)}
+                                    aria-label={`${starVal} estrellas`}
+                                    className="p-1 rounded hover:bg-white/10 transition-colors cursor-pointer"
+                                  >
+                                    <Star
+                                      className={`w-4 h-4 ${
+                                        starVal <= reviewRating
+                                          ? 'text-amber-400 fill-amber-400'
+                                          : 'text-white/25'
+                                      }`}
+                                    />
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label
+                                  htmlFor={`review-author-${order.id}`}
+                                  className="block text-xs text-[#E5E7EB]/80 mb-1"
+                                >
+                                  Tu nombre o taller
+                                </label>
+                                <input
+                                  id={`review-author-${order.id}`}
+                                  type="text"
+                                  required
+                                  maxLength={80}
+                                  value={reviewAuthorName}
+                                  onChange={(e) => setReviewAuthorName(e.target.value)}
+                                  placeholder="Ej. Taller GSM Express"
+                                  className="w-full px-3 py-2 text-xs bg-[#0E1028] border border-white/15 focus:border-[#3535D9] rounded-lg text-white outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label
+                                  htmlFor={`review-comment-${order.id}`}
+                                  className="block text-xs text-[#E5E7EB]/80 mb-1"
+                                >
+                                  Tu comentario
+                                </label>
+                                <input
+                                  id={`review-comment-${order.id}`}
+                                  type="text"
+                                  required
+                                  maxLength={500}
+                                  value={reviewComment}
+                                  onChange={(e) => setReviewComment(e.target.value)}
+                                  placeholder="¿Qué te pareció la atención o entrega?"
+                                  className="w-full px-3 py-2 text-xs bg-[#0E1028] border border-white/15 focus:border-[#3535D9] rounded-lg text-white outline-none"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setReviewingOrderId(null)}
+                                className="px-3 py-1.5 text-xs font-medium text-[#E5E7EB] hover:text-white cursor-pointer"
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={submittingReview}
+                                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+                              >
+                                {submittingReview ? 'Publicando...' : 'Publicar comentario'}
+                              </button>
+                            </div>
+                          </form>
+                        )}
+
                         {/* Inline Cancel Confirmation */}
                         {isConfirmingCancel && (
                           <div className="p-3.5 rounded-xl bg-red-950/40 border border-red-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -880,6 +1257,29 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
+                            {onSubmitReview && order.status !== 'cancelled' && !isReviewing && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingOrderId(null);
+                                  setConfirmCancelId(null);
+                                  setReviewingOrderId(order.id);
+                                  setReviewRating(5);
+                                  setReviewComment('');
+                                  setReviewAuthorName(
+                                    account?.username ||
+                                      user?.displayName ||
+                                      (user?.email ? user.email.split('@')[0] : '') ||
+                                      ''
+                                  );
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-200 hover:text-white bg-[#080914] border border-amber-500/30 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                              >
+                                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                                <span>Dejar comentario / Puntuar</span>
+                              </button>
+                            )}
+
                             {isEditable && !isEditing && (
                               <button
                                 type="button"

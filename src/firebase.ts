@@ -13,7 +13,18 @@ export const CANONICAL_WEB_ORIGIN = 'https://servisoft-gsm.vercel.app';
 
 export function isTemporaryVercelPreviewHost(hostname: string): boolean {
   const lower = (hostname || '').trim().toLowerCase();
-  return /^servisoft-gsm-[a-z0-9-]+\.vercel\.app$/.test(lower);
+  if (!lower || lower === 'servisoft-gsm.vercel.app' || lower === 'alxoffice.vercel.app') {
+    return false;
+  }
+  return (
+    /^servisoft-gsm-[a-z0-9-]+\.vercel\.app$/.test(lower) ||
+    /^[a-z0-9-]+-tienda8\.vercel\.app$/.test(lower)
+  );
+}
+
+export function isUnsupportedPopupProtocol(protocol: string): boolean {
+  const clean = (protocol || '').trim().toLowerCase();
+  return clean === 'file:' || clean === 'capacitor:' || clean === 'ionic:';
 }
 
 const app = initializeApp(firebaseConfig);
@@ -28,12 +39,20 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export function prewarmGooglePopupResolver(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (isUnsupportedPopupProtocol(window.location.protocol)) return;
   try {
-    const resolver = browserPopupRedirectResolver as unknown as {
-      _initialize?: (authInstance: typeof auth) => Promise<unknown>;
+    const internalAuth = auth as unknown as {
+      _popupRedirectResolver?: {
+        _initialize?: (authInstance: typeof auth) => Promise<unknown>;
+        _originValidation?: (authInstance: typeof auth) => Promise<unknown>;
+      };
     };
-    if (typeof resolver._initialize === 'function') {
-      resolver._initialize(auth).catch(() => {});
+    const resolverInstance = internalAuth._popupRedirectResolver;
+    if (resolverInstance && typeof resolverInstance._initialize === 'function') {
+      resolverInstance._initialize(auth).catch(() => {});
+    }
+    if (resolverInstance && typeof resolverInstance._originValidation === 'function') {
+      resolverInstance._originValidation(auth).catch(() => {});
     }
   } catch {
     // ignore prewarm error

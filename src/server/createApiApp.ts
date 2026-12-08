@@ -9,22 +9,26 @@ import {
   ADMIN_USERNAME,
   PublicUserAccount,
   SessionTokenPayload,
-  hashPassword,
+  hashPasswordAsync,
   isAdminUsername,
   normalizeUsername,
   signSessionToken,
   validatePassword,
   validateUsername,
-  verifyPassword,
+  verifyPasswordAsync,
   verifySessionToken,
 } from '../utils/authLogic.ts';
 import {
   BLUEPRINT_CONSTRAINTS,
   CatalogItemRecord,
+  CustomerReviewRecord,
+  DEFAULT_DELIVERY_ESTIMATES,
   INITIAL_CATALOG_ITEMS,
+  INITIAL_SAMPLE_REVIEWS,
   INITIAL_SITE_CONFIG,
   SiteConfigRecord,
   sanitizeCatalogPayload,
+  validateCustomerReviewInput,
 } from '../utils/catalogLogic.ts';
 import {
   HermesUserContext,
@@ -254,11 +258,19 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
   const usersStorePath = path.resolve(dataDir, 'users-store.json');
   const catalogStorePath = path.resolve(dataDir, 'catalog-store.json');
   const ordersStorePath = path.resolve(dataDir, 'orders-store.json');
+  const reviewsStorePath = path.resolve(dataDir, 'reviews-store.json');
 
-  // In-memory mirrors ensure zero crashes on ephemeral/read-only filesystems
+  // In-memory mirrors & O(1) lookup index ensure high concurrency and zero crashes on ephemeral filesystems
   let usersMemoryCache: StoredUserRecord[] | null = null;
+  let usersByNormalizedName: Map<string, StoredUserRecord> | null = null;
   let catalogMemoryCache: CatalogStoreData | null = null;
   let ordersMemoryCache: ServiceOrderRecord[] | null = null;
+  let reviewsMemoryCache: CustomerReviewRecord[] | null = null;
+
+  let usersFlushTimer: ReturnType<typeof setTimeout> | null = null;
+  let catalogFlushTimer: ReturnType<typeof setTimeout> | null = null;
+  let ordersFlushTimer: ReturnType<typeof setTimeout> | null = null;
+  let reviewsFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   const ensureDataDirSafe = (): boolean => {
     try {
@@ -271,14 +283,31 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     }
   };
 
+  const writeJsonFileAsync = (targetPath: string, payload: unknown): void => {
+    if (!ensureDataDirSafe()) return;
+    const serialized = JSON.stringify(payload);
+    const tempPath = `${targetPath}.tmp-${process.pid}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 7)}`;
+    fs.promises
+      .writeFile(tempPath, serialized, 'utf-8')
+      .then(() => fs.promises.rename(tempPath, targetPath))
+      .catch(() => {
+        fs.promises.unlink(tempPath).catch(() => {});
+      });
+  };
+
   const loadUsersStore = (): StoredUserRecord[] => {
-    if (usersMemoryCache) return usersMemoryCache;
+    if (usersMemoryCache && usersByNormalizedName) return usersMemoryCache;
     try {
       if (fs.existsSync(usersStorePath)) {
         const raw = fs.readFileSync(usersStorePath, 'utf-8');
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           usersMemoryCache = parsed as StoredUserRecord[];
+          usersByNormalizedName = new Map(
+            usersMemoryCache.map((u) => [u.normalizedUsername, u])
+          );
           return usersMemoryCache;
         }
       }
@@ -286,18 +315,29 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
       // fall through to empty cache
     }
     usersMemoryCache = [];
+    usersByNormalizedName = new Map();
     return usersMemoryCache;
   };
 
-  const saveUsersStore = (users: StoredUserRecord[]): void => {
+  const findUserByNormalizedName = (normalized: string): StoredUserRecord | undefined => {
+    loadUsersStore();
+    return usersByNormalizedName?.get(normalized);
+  };
+
+  const saveUsersStore = (users: StoredUserRecord[], upsertedRecord?: StoredUserRecord): void => {
     usersMemoryCache = users;
-    try {
-      if (ensureDataDirSafe()) {
-        fs.writeFileSync(usersStorePath, JSON.stringify(users, null, 2), 'utf-8');
-      }
-    } catch {
-      // keep in-memory cache intact
+    if (!usersByNormalizedName) {
+      usersByNormalizedName = new Map(users.map((u) => [u.normalizedUsername, u]));
+    } else if (upsertedRecord) {
+      usersByNormalizedName.set(upsertedRecord.normalizedUsername, upsertedRecord);
     }
+    if (usersFlushTimer) {
+      clearTimeout(usersFlushTimer);
+    }
+    usersFlushTimer = setTimeout(() => {
+      usersFlushTimer = null;
+      writeJsonFileAsync(usersStorePath, usersMemoryCache);
+    }, 80);
   };
 
   const loadCatalogStore = (): CatalogStoreData => {
@@ -331,25 +371,19 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
       updatedAt: new Date().toISOString(),
     };
     catalogMemoryCache = initial;
-    try {
-      if (ensureDataDirSafe()) {
-        fs.writeFileSync(catalogStorePath, JSON.stringify(initial, null, 2), 'utf-8');
-      }
-    } catch {
-      // ignore disk write failure in read-only environments
-    }
+    writeJsonFileAsync(catalogStorePath, initial);
     return initial;
   };
 
   const saveCatalogStore = (data: CatalogStoreData): void => {
     catalogMemoryCache = data;
-    try {
-      if (ensureDataDirSafe()) {
-        fs.writeFileSync(catalogStorePath, JSON.stringify(data, null, 2), 'utf-8');
-      }
-    } catch {
-      // keep in-memory cache intact
+    if (catalogFlushTimer) {
+      clearTimeout(catalogFlushTimer);
     }
+    catalogFlushTimer = setTimeout(() => {
+      catalogFlushTimer = null;
+      writeJsonFileAsync(catalogStorePath, catalogMemoryCache);
+    }, 50);
   };
 
   const loadOrdersStore = (): ServiceOrderRecord[] => {
@@ -372,13 +406,43 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
 
   const saveOrdersStore = (orders: ServiceOrderRecord[]): void => {
     ordersMemoryCache = orders;
+    if (ordersFlushTimer) {
+      clearTimeout(ordersFlushTimer);
+    }
+    ordersFlushTimer = setTimeout(() => {
+      ordersFlushTimer = null;
+      writeJsonFileAsync(ordersStorePath, ordersMemoryCache);
+    }, 60);
+  };
+
+  const loadReviewsStore = (): CustomerReviewRecord[] => {
+    if (reviewsMemoryCache) return reviewsMemoryCache;
     try {
-      if (ensureDataDirSafe()) {
-        fs.writeFileSync(ordersStorePath, JSON.stringify(orders, null, 2), 'utf-8');
+      if (fs.existsSync(reviewsStorePath)) {
+        const raw = fs.readFileSync(reviewsStorePath, 'utf-8');
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          reviewsMemoryCache = parsed as CustomerReviewRecord[];
+          return reviewsMemoryCache;
+        }
       }
     } catch {
-      // keep in-memory cache intact
+      // fall through to sample reviews
     }
+    reviewsMemoryCache = [...INITIAL_SAMPLE_REVIEWS];
+    writeJsonFileAsync(reviewsStorePath, reviewsMemoryCache);
+    return reviewsMemoryCache;
+  };
+
+  const saveReviewsStore = (reviews: CustomerReviewRecord[]): void => {
+    reviewsMemoryCache = reviews;
+    if (reviewsFlushTimer) {
+      clearTimeout(reviewsFlushTimer);
+    }
+    reviewsFlushTimer = setTimeout(() => {
+      reviewsFlushTimer = null;
+      writeJsonFileAsync(reviewsStorePath, reviewsMemoryCache);
+    }, 60);
   };
 
   const requireAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
@@ -521,7 +585,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     res.json({ ok: true });
   });
 
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', async (req, res) => {
     const rawUsername = typeof req.body?.username === 'string' ? req.body.username : '';
     const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
 
@@ -566,9 +630,9 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
       return;
     }
 
-    const existing = users.find((u) => u.normalizedUsername === normalized);
+    const existing = findUserByNormalizedName(normalized);
     if (existing) {
-      if (verifyPassword(rawPassword, existing.salt, existing.passwordHash)) {
+      if (await verifyPasswordAsync(rawPassword, existing.salt, existing.passwordHash)) {
         const role = isAdminUsername(existing.username) ? 'admin' : 'user';
         const token = signSessionToken(
           { sub: existing.id, username: existing.username, role },
@@ -586,7 +650,34 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
       return;
     }
 
-    const { salt, hash } = hashPassword(rawPassword);
+    const { salt, hash } = await hashPasswordAsync(rawPassword);
+    // Re-check after async scrypt in case a concurrent request registered the same username
+    const concurrentExisting = findUserByNormalizedName(normalized);
+    if (concurrentExisting) {
+      if (
+        await verifyPasswordAsync(
+          rawPassword,
+          concurrentExisting.salt,
+          concurrentExisting.passwordHash
+        )
+      ) {
+        const role = isAdminUsername(concurrentExisting.username) ? 'admin' : 'user';
+        const token = signSessionToken(
+          { sub: concurrentExisting.id, username: concurrentExisting.username, role },
+          SESSION_SECRET
+        );
+        res.status(201).json({
+          token,
+          user: { ...toPublicUser(concurrentExisting), role },
+        });
+        return;
+      }
+      res.status(409).json({
+        error: 'Este nombre de usuario ya está registrado. Inicia sesión con su contraseña.',
+      });
+      return;
+    }
+
     const newRecord: StoredUserRecord = {
       id: `usr_${crypto.randomBytes(8).toString('hex')}`,
       username: canonicalDisplay,
@@ -598,7 +689,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     };
 
     users.push(newRecord);
-    saveUsersStore(users);
+    saveUsersStore(users, newRecord);
 
     const token = signSessionToken(
       { sub: newRecord.id, username: newRecord.username, role: newRecord.role },
@@ -611,7 +702,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     const rawUsername = typeof req.body?.username === 'string' ? req.body.username : '';
     const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
 
@@ -654,23 +745,32 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     }
 
     const users = loadUsersStore();
-    let match = users.find((u) => u.normalizedUsername === normalized);
+    let match = findUserByNormalizedName(normalized);
 
     if (!match) {
       // Automatically provision the account on first login or after serverless cold-start
-      const { salt, hash } = hashPassword(rawPassword);
-      match = {
-        id: `usr_${crypto.randomBytes(8).toString('hex')}`,
-        username: canonicalDisplay,
-        normalizedUsername: normalized,
-        role: isAdminAccount ? 'admin' : 'user',
-        salt,
-        passwordHash: hash,
-        createdAt: new Date().toISOString(),
-      };
-      users.push(match);
-      saveUsersStore(users);
-    } else if (!verifyPassword(rawPassword, match.salt, match.passwordHash)) {
+      const { salt, hash } = await hashPasswordAsync(rawPassword);
+      const concurrentMatch = findUserByNormalizedName(normalized);
+      if (concurrentMatch) {
+        match = concurrentMatch;
+        if (!(await verifyPasswordAsync(rawPassword, match.salt, match.passwordHash))) {
+          res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
+          return;
+        }
+      } else {
+        match = {
+          id: `usr_${crypto.randomBytes(8).toString('hex')}`,
+          username: canonicalDisplay,
+          normalizedUsername: normalized,
+          role: isAdminAccount ? 'admin' : 'user',
+          salt,
+          passwordHash: hash,
+          createdAt: new Date().toISOString(),
+        };
+        users.push(match);
+        saveUsersStore(users, match);
+      }
+    } else if (!(await verifyPasswordAsync(rawPassword, match.salt, match.passwordHash))) {
       res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
       return;
     }
@@ -699,11 +799,67 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     });
   });
 
+  app.post('/api/auth/google-session', async (req, res) => {
+    const rawEmail =
+      typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const rawUid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
+
+    const emailCheck = validateUsername(rawEmail);
+    if (!emailCheck.valid || !rawEmail.includes('@')) {
+      res.status(400).json({ error: 'Correo de Google inválido para sincronizar la sesión.' });
+      return;
+    }
+
+    const normalized = normalizeUsername(rawEmail);
+    const isAdmin = isAdminUsername(rawEmail);
+    const users = loadUsersStore();
+    let match = findUserByNormalizedName(normalized);
+
+    if (!match) {
+      const { salt, hash } = await hashPasswordAsync(
+        `google_oauth_${rawUid || crypto.randomBytes(12).toString('hex')}`
+      );
+      match = {
+        id: isAdmin
+          ? `admin_${normalized.replace(/[^a-z0-9]/g, '_')}`
+          : rawUid && /^[a-zA-Z0-9_-]{4,64}$/.test(rawUid)
+          ? `usr_g_${rawUid.slice(0, 32)}`
+          : `usr_${crypto.randomBytes(8).toString('hex')}`,
+        username: rawEmail,
+        normalizedUsername: normalized,
+        role: isAdmin ? 'admin' : 'user',
+        salt,
+        passwordHash: hash,
+        createdAt: new Date().toISOString(),
+      };
+      users.push(match);
+      saveUsersStore(users, match);
+    } else if (isAdmin && match.role !== 'admin') {
+      match.role = 'admin';
+      saveUsersStore(users, match);
+    }
+
+    const role: 'admin' | 'user' = isAdmin ? 'admin' : match.role;
+    const token = signSessionToken(
+      { sub: match.id, username: match.username, role },
+      SESSION_SECRET
+    );
+
+    res.json({
+      token,
+      user: {
+        ...toPublicUser(match),
+        role,
+      },
+    });
+  });
+
   // =========================================================================
   // LIVE CATALOG & SITE CONFIG API
   // =========================================================================
   app.get('/api/catalog', (_req, res) => {
     const store = loadCatalogStore();
+    res.setHeader('Cache-Control', 'public, max-age=5, stale-while-revalidate=30');
     res.json(store);
   });
 
@@ -820,6 +976,31 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
         typeof body.legalAddress === 'string' && body.legalAddress.trim().length >= 2
           ? body.legalAddress.trim().slice(0, 200)
           : store.siteConfig.legalAddress,
+      deliveryEstimates: {
+        licenses:
+          typeof body.deliveryEstimates?.licenses === 'string' &&
+          body.deliveryEstimates.licenses.trim().length >= 2
+            ? body.deliveryEstimates.licenses.trim().slice(0, 100)
+            : store.siteConfig.deliveryEstimates?.licenses || DEFAULT_DELIVERY_ESTIMATES.licenses,
+        remoteServices:
+          typeof body.deliveryEstimates?.remoteServices === 'string' &&
+          body.deliveryEstimates.remoteServices.trim().length >= 2
+            ? body.deliveryEstimates.remoteServices.trim().slice(0, 100)
+            : store.siteConfig.deliveryEstimates?.remoteServices ||
+              DEFAULT_DELIVERY_ESTIMATES.remoteServices,
+        carrierUnlocks:
+          typeof body.deliveryEstimates?.carrierUnlocks === 'string' &&
+          body.deliveryEstimates.carrierUnlocks.trim().length >= 2
+            ? body.deliveryEstimates.carrierUnlocks.trim().slice(0, 100)
+            : store.siteConfig.deliveryEstimates?.carrierUnlocks ||
+              DEFAULT_DELIVERY_ESTIMATES.carrierUnlocks,
+        toolsAndGuides:
+          typeof body.deliveryEstimates?.toolsAndGuides === 'string' &&
+          body.deliveryEstimates.toolsAndGuides.trim().length >= 2
+            ? body.deliveryEstimates.toolsAndGuides.trim().slice(0, 100)
+            : store.siteConfig.deliveryEstimates?.toolsAndGuides ||
+              DEFAULT_DELIVERY_ESTIMATES.toolsAndGuides,
+      },
       socialLinks: store.siteConfig.socialLinks,
     };
 
@@ -903,7 +1084,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     const token = extractBearerToken(req);
     const verifiedSession = token ? verifySessionToken(token, SESSION_SECRET) : null;
     const nowIso = new Date().toISOString();
-    const randomCode = crypto.randomBytes(3).toString('hex').toUpperCase();
+    const randomCode = crypto.randomBytes(6).toString('hex').toUpperCase();
     const reference = `SG-${new Date().getFullYear()}-${randomCode}`;
 
     const newOrder: ServiceOrderRecord = {
@@ -926,20 +1107,116 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
 
     const orders = loadOrdersStore();
     orders.unshift(newOrder);
-    saveOrdersStore(orders.slice(0, 500));
+    if (orders.length > 10_000) {
+      orders.length = 10_000;
+    }
+    saveOrdersStore(orders);
 
     res.status(201).json({
       order: {
         id: newOrder.id,
         reference: newOrder.reference,
+        itemId: newOrder.itemId,
         itemTitle: newOrder.itemTitle,
+        itemType: newOrder.itemType,
         priceLabel: newOrder.priceLabel,
         customerWhatsApp: newOrder.customerWhatsApp,
         customerEmail: newOrder.customerEmail,
+        deviceOrSerial: newOrder.deviceOrSerial,
+        notes: newOrder.notes,
+        accountUsername: newOrder.accountUsername,
         status: newOrder.status,
         createdAt: newOrder.createdAt,
+        updatedAt: newOrder.updatedAt,
       },
     });
+  });
+
+  app.get('/api/orders/lookup/:reference', (req, res) => {
+    const rawRef = String(req.params.reference || '')
+      .trim()
+      .toUpperCase();
+    if (!rawRef || rawRef.length < 4 || rawRef.length > 40) {
+      res.status(400).json({ error: 'Ingresa un código de referencia válido (ej. SG-2026-...).' });
+      return;
+    }
+    const match = loadOrdersStore().find((o) => o.reference.toUpperCase() === rawRef);
+    if (!match) {
+      res.status(404).json({
+        error: 'No se encontró ningún pedido con esa referencia. Verifica el código e inténtalo de nuevo.',
+      });
+      return;
+    }
+    res.json({
+      order: {
+        id: match.id,
+        reference: match.reference,
+        itemId: match.itemId,
+        itemTitle: match.itemTitle,
+        itemType: match.itemType,
+        priceLabel: match.priceLabel,
+        status: match.status,
+        createdAt: match.createdAt,
+        updatedAt: match.updatedAt,
+      },
+    });
+  });
+
+  app.get('/api/orders/my', requireAuth, (req: AuthenticatedRequest, res) => {
+    const session = req.authSession!;
+    const normUser = normalizeUsername(session.username);
+    const orders = loadOrdersStore().filter((o) => {
+      const matchUser = normalizeUsername(o.accountUsername || '') === normUser;
+      const matchEmail = normalizeUsername(o.customerEmail || '') === normUser;
+      return matchUser || matchEmail;
+    });
+    res.json({ orders: orders.slice(0, 100) });
+  });
+
+  app.patch('/api/orders/my/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+    const session = req.authSession!;
+    const normUser = normalizeUsername(session.username);
+    const orderId = String(req.params.id || '').trim();
+    const orders = loadOrdersStore();
+    const idx = orders.findIndex((o) => o.id === orderId);
+    if (idx < 0) {
+      res.status(404).json({ error: 'Pedido no encontrado.' });
+      return;
+    }
+    const target = orders[idx];
+    const isOwner =
+      normalizeUsername(target.accountUsername || '') === normUser ||
+      normalizeUsername(target.customerEmail || '') === normUser;
+    if (!isOwner) {
+      res.status(403).json({ error: 'No tienes permiso para modificar este pedido.' });
+      return;
+    }
+    if (target.status !== 'pending') {
+      res.status(400).json({ error: 'Solo se pueden modificar pedidos en estado pendiente.' });
+      return;
+    }
+
+    const body = req.body || {};
+    if (body.status === 'cancelled') {
+      orders[idx] = {
+        ...target,
+        status: 'cancelled',
+        updatedAt: new Date().toISOString(),
+      };
+    } else {
+      orders[idx] = {
+        ...target,
+        deviceOrSerial:
+          typeof body.deviceOrSerial === 'string'
+            ? body.deviceOrSerial.trim().slice(0, 120)
+            : target.deviceOrSerial,
+        notes:
+          typeof body.notes === 'string' ? body.notes.trim().slice(0, 600) : target.notes,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    saveOrdersStore(orders);
+    res.json({ order: orders[idx] });
   });
 
   app.get('/api/orders', requireAdmin, (_req, res) => {
@@ -950,7 +1227,12 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
   app.patch('/api/orders/:id', requireAdmin, (req, res) => {
     const orderId = String(req.params.id || '').trim();
     const nextStatus = req.body?.status;
-    if (nextStatus !== 'pending' && nextStatus !== 'delivered') {
+    if (
+      nextStatus !== 'pending' &&
+      nextStatus !== 'in_progress' &&
+      nextStatus !== 'delivered' &&
+      nextStatus !== 'cancelled'
+    ) {
       res.status(400).json({ error: 'Estado de pedido inválido.' });
       return;
     }
@@ -970,6 +1252,115 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     saveOrdersStore(orders);
 
     res.json({ order: orders[idx], orders });
+  });
+
+  // =========================================================================
+  // CUSTOMER REVIEWS & TESTIMONIALS CAROUSEL API
+  // =========================================================================
+  app.get('/api/reviews', (_req, res) => {
+    const reviews = loadReviewsStore();
+    res.json({ reviews });
+  });
+
+  app.post('/api/reviews', (req, res) => {
+    const token = extractBearerToken(req);
+    const verifiedSession = token ? verifySessionToken(token, SESSION_SECRET) : null;
+    const isAdminSession = Boolean(
+      verifiedSession &&
+        verifiedSession.role === 'admin' &&
+        isAdminUsername(verifiedSession.username)
+    );
+
+    const validation = validateCustomerReviewInput(req.body || {});
+    if (!validation.valid || !validation.sanitized) {
+      res.status(400).json({ error: validation.error || 'Verifica los datos de tu comentario.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const rawId =
+      typeof req.body?.id === 'string' &&
+      BLUEPRINT_CONSTRAINTS.ID_PATTERN.test(req.body.id) &&
+      req.body.id.length <= 120
+        ? req.body.id
+        : `rev_${crypto.randomBytes(6).toString('hex')}`;
+
+    const newReview: CustomerReviewRecord = {
+      id: rawId,
+      ownerId: verifiedSession?.sub || 'guest_buyer',
+      orderReference: validation.sanitized.orderReference,
+      itemTitle: validation.sanitized.itemTitle,
+      authorName: validation.sanitized.authorName,
+      rating: validation.sanitized.rating,
+      comment: validation.sanitized.comment,
+      isSample: isAdminSession ? Boolean(req.body?.isSample) : false,
+      isPublic: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const reviews = loadReviewsStore();
+    const existingIdx = reviews.findIndex((r) => r.id === newReview.id);
+    if (existingIdx >= 0) {
+      reviews[existingIdx] = {
+        ...reviews[existingIdx],
+        ...newReview,
+        createdAt: reviews[existingIdx].createdAt,
+      };
+    } else {
+      reviews.unshift(newReview);
+    }
+    if (reviews.length > 500) {
+      reviews.length = 500;
+    }
+    saveReviewsStore(reviews);
+
+    res.status(201).json({
+      review: newReview,
+      reviews,
+    });
+  });
+
+  app.put('/api/reviews/:id', requireAdmin, (req, res) => {
+    const reviewId = String(req.params.id || '').trim();
+    const reviews = loadReviewsStore();
+    const idx = reviews.findIndex((r) => r.id === reviewId);
+    if (idx < 0) {
+      res.status(404).json({ error: 'Comentario no encontrado.' });
+      return;
+    }
+
+    const existing = reviews[idx];
+    const validation = validateCustomerReviewInput({
+      orderReference: req.body?.orderReference ?? existing.orderReference,
+      itemTitle: req.body?.itemTitle ?? existing.itemTitle,
+      authorName: req.body?.authorName ?? existing.authorName,
+      rating: req.body?.rating ?? existing.rating,
+      comment: req.body?.comment ?? existing.comment,
+      isSample: req.body?.isSample ?? existing.isSample,
+      isPublic: req.body?.isPublic ?? existing.isPublic,
+    });
+
+    if (!validation.valid || !validation.sanitized) {
+      res.status(400).json({ error: validation.error || 'Datos de comentario inválidos.' });
+      return;
+    }
+
+    reviews[idx] = {
+      ...existing,
+      ...validation.sanitized,
+      updatedAt: new Date().toISOString(),
+    };
+    saveReviewsStore(reviews);
+
+    res.json({ review: reviews[idx], reviews });
+  });
+
+  app.delete('/api/reviews/:id', requireAdmin, (req, res) => {
+    const reviewId = String(req.params.id || '').trim();
+    const reviews = loadReviewsStore().filter((r) => r.id !== reviewId);
+    saveReviewsStore(reviews);
+    res.json({ deletedId: reviewId, reviews });
   });
 
   // =========================================================================

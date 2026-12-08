@@ -37,6 +37,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
   signOut,
@@ -57,40 +58,58 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
-  browserPopupRedirectResolver,
   CANONICAL_WEB_ORIGIN,
   db,
   googleProvider,
   handleFirestoreError,
   isTemporaryVercelPreviewHost,
+  isUnsupportedPopupProtocol,
   OperationType,
   prewarmGooglePopupResolver,
 } from './firebase';
 import {
   INITIAL_CATALOG_ITEMS,
   INITIAL_SITE_CONFIG,
+  INITIAL_SAMPLE_REVIEWS,
+  DEFAULT_DELIVERY_ESTIMATES,
   TOOL_CATEGORIES,
   LICENSE_CATEGORIES,
   TUTORIAL_CATEGORIES,
   CatalogItemRecord,
   SiteConfigRecord,
+  CustomerReviewRecord,
   CookiePreferences,
   filterCatalogItems,
   validateContactForm,
   buildWhatsAppLink,
   evaluateActiveCookieScripts,
+  resolveEstimatedDeliveryTime,
+  validateCustomerReviewInput,
 } from './utils/catalogLogic';
-import { PublicUserAccount } from './utils/authLogic';
+import { isAdminUsername, PublicUserAccount } from './utils/authLogic';
+import {
+  ServiceOrderStatus,
+  getOrderStatusMeta,
+  sanitizeFirestoreId,
+} from './utils/orderLogic';
 import { ServisoftLogoMark } from './components/ServisoftLogo';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CookieConsentSystem } from './components/CookieConsentSystem';
 import { LegalPagesView, LEGAL_DOCUMENTS } from './components/LegalPagesModal';
-import { AdminPanelModal } from './components/AdminPanelModal';
+import {
+  AdminPanelModal,
+  AdminPanelTab,
+  AdminReviewDraftInput,
+} from './components/AdminPanelModal';
 import { OrionStoreBetaView } from './components/OrionStoreBetaView';
 import { AuthModal } from './components/AuthModal';
 import { HermesGsmChat } from './components/HermesGsmChat';
-import { ServiceOrderModal } from './components/ServiceOrderModal';
+import {
+  ServiceOrderModal,
+  PostPurchaseReviewSubmission,
+} from './components/ServiceOrderModal';
 import { MyOrdersPanel } from './components/MyOrdersPanel';
+import { ReviewsCarouselSection } from './components/ReviewsCarouselSection';
 import {
   SiteMediaMap,
   SiteMediaSlot,
@@ -347,7 +366,15 @@ export function ServisoftApp() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
-          return { ...INITIAL_SITE_CONFIG, ...(parsed as Partial<SiteConfigRecord>) };
+          const parsedObj = parsed as Partial<SiteConfigRecord>;
+          return {
+            ...INITIAL_SITE_CONFIG,
+            ...parsedObj,
+            deliveryEstimates: {
+              ...DEFAULT_DELIVERY_ESTIMATES,
+              ...(parsedObj.deliveryEstimates || {}),
+            },
+          };
         }
       }
     } catch {
@@ -377,15 +404,43 @@ export function ServisoftApp() {
     }
     return DEFAULT_SITE_MEDIA;
   });
+  const [reviews, setReviews] = useState<CustomerReviewRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem('servisoft_reviews_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed as CustomerReviewRecord[];
+        }
+      }
+    } catch {
+      // fall through
+    }
+    return INITIAL_SAMPLE_REVIEWS;
+  });
 
   const cloudCatalogLoadedRef = useRef(false);
   const cloudConfigLoadedRef = useRef(false);
+  const cloudReviewsLoadedRef = useRef(false);
   const googleSignInLastTapRef = useRef(0);
 
   // Active Section ("Apartado"), Navigation Drawer ("3 rayitas"), and Header Scroll Separation
   const [activeSection, setActiveSection] = useState<AppSectionId>('inicio');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+
+  // Quick Order Reference Lookup State (Inicio)
+  const [lookupRefInput, setLookupRefInput] = useState('');
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupResult, setLookupResult] = useState<{
+    reference: string;
+    itemTitle: string;
+    itemType: 'tool' | 'service' | 'license' | 'tutorial';
+    priceLabel: string;
+    status: ServiceOrderStatus;
+    updatedAt: string;
+  } | null>(null);
 
   // Filters & Search
   const [toolCategory, setToolCategory] = useState<string>('Todas');
@@ -400,6 +455,7 @@ export function ServisoftApp() {
   const [orderItem, setOrderItem] = useState<CatalogItemRecord | null>(null);
   const [openFaqId, setOpenFaqId] = useState<string>('faq-1');
   const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminPanelTab>('orders');
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [isHermesOpen, setIsHermesOpen] = useState(false);
@@ -547,7 +603,15 @@ export function ServisoftApp() {
             setCatalogItems(data.catalogItems);
           }
           if (!cloudConfigLoadedRef.current && data.siteConfig) {
-            setSiteConfig((prev) => ({ ...prev, ...data.siteConfig }));
+            setSiteConfig((prev) => ({
+              ...prev,
+              ...data.siteConfig,
+              deliveryEstimates: {
+                ...DEFAULT_DELIVERY_ESTIMATES,
+                ...(prev.deliveryEstimates || {}),
+                ...(data.siteConfig?.deliveryEstimates || {}),
+              },
+            }));
           }
           if (data.siteMedia && typeof data.siteMedia === 'object') {
             setSiteMedia((prev) => {
@@ -574,26 +638,119 @@ export function ServisoftApp() {
         }
       )
       .catch(() => {});
+
+    fetch('/api/reviews')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { reviews?: CustomerReviewRecord[] } | null) => {
+        if (cancelled || !data || !Array.isArray(data.reviews)) return;
+        if (!cloudReviewsLoadedRef.current && data.reviews.length > 0) {
+          setReviews(data.reviews);
+          try {
+            localStorage.setItem('servisoft_reviews_v1', JSON.stringify(data.reviews));
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Track Firebase Auth State & pre-warm popup resolver
+  const syncGoogleUserWithBackendSession = async (googleUser: User) => {
+    const email = (googleUser.email || '').trim().toLowerCase();
+    if (!email) return;
+
+    const fallbackRole: 'admin' | 'user' = isAdminUsername(email) ? 'admin' : 'user';
+    const fallbackAccount: PublicUserAccount = {
+      id:
+        fallbackRole === 'admin'
+          ? `admin_${email.replace(/[^a-z0-9]/g, '_')}`
+          : `usr_g_${googleUser.uid.slice(0, 24)}`,
+      username: email,
+      role: fallbackRole,
+      createdAt: new Date().toISOString(),
+    };
+
+    try {
+      const res = await fetch('/api/auth/google-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          uid: googleUser.uid,
+          displayName: googleUser.displayName || '',
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (typeof data.token === 'string' && data.user) {
+          const syncedAccount = data.user as PublicUserAccount;
+          setAuthToken(data.token);
+          setAccount(syncedAccount);
+          try {
+            localStorage.setItem(
+              'servisoft_active_session_v1',
+              JSON.stringify({ token: data.token, account: syncedAccount })
+            );
+          } catch {
+            // ignore
+          }
+          return;
+        }
+      }
+    } catch {
+      // fall back to local session below
+    }
+
+    setAuthToken((prevToken) => {
+      const tokenToUse = prevToken || `local_google_${googleUser.uid}_${Date.now()}`;
+      setAccount((prevAcc) => {
+        const accToUse = prevAcc && isAdminUsername(prevAcc.username) ? prevAcc : fallbackAccount;
+        try {
+          localStorage.setItem(
+            'servisoft_active_session_v1',
+            JSON.stringify({ token: tokenToUse, account: accToUse })
+          );
+        } catch {
+          // ignore
+        }
+        return accToUse;
+      });
+      return tokenToUse;
+    });
+  };
+
+  // Track Firebase Auth State, handle any returning redirect result & pre-warm popup resolver
   useEffect(() => {
     prewarmGooglePopupResolver();
+    getRedirectResult(auth)
+      .then((res) => {
+        if (res?.user) {
+          setUser(res.user);
+          void syncGoogleUserWithBackendSession(res.user);
+          setIsAuthModalOpen(false);
+        }
+      })
+      .catch(() => {
+        // ignore redirect result errors; popup flow handles primary sign-in
+      });
+
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
       if (currentUser) {
         googleSignInLastTapRef.current = 0;
+        void syncGoogleUserWithBackendSession(currentUser);
         setIsAuthModalOpen(false);
       }
     });
     return () => unsub();
   }, []);
 
-  // Subscribe to public Firestore catalog_items, site_configs & site_media (global real-time sync across Web, PC & APK)
+  // Subscribe to public Firestore catalog_items, site_configs, site_media & customer_reviews (global real-time sync across Web, PC & APK)
   useEffect(() => {
     if (!authReady) return;
 
@@ -666,6 +823,7 @@ export function ServisoftApp() {
             snapshot.docs.find((docSnap) => docSnap.id === 'default_config') || snapshot.docs[0];
           const d = targetDoc.data();
           setSiteConfig((prev) => {
+            const prevDelivery = prev.deliveryEstimates || DEFAULT_DELIVERY_ESTIMATES;
             const nextConfig: SiteConfigRecord = {
               ...prev,
               whatsappNumber: d.whatsappNumber || prev.whatsappNumber,
@@ -675,6 +833,27 @@ export function ServisoftApp() {
               legalJurisdiction: d.legalJurisdiction || prev.legalJurisdiction,
               legalTaxId: d.legalTaxId || prev.legalTaxId,
               legalAddress: d.legalAddress || prev.legalAddress,
+              deliveryEstimates: {
+                licenses:
+                  typeof d.deliveryLicenses === 'string' && d.deliveryLicenses.trim().length >= 2
+                    ? d.deliveryLicenses.trim()
+                    : prevDelivery.licenses,
+                remoteServices:
+                  typeof d.deliveryRemoteServices === 'string' &&
+                  d.deliveryRemoteServices.trim().length >= 2
+                    ? d.deliveryRemoteServices.trim()
+                    : prevDelivery.remoteServices,
+                carrierUnlocks:
+                  typeof d.deliveryCarrierUnlocks === 'string' &&
+                  d.deliveryCarrierUnlocks.trim().length >= 2
+                    ? d.deliveryCarrierUnlocks.trim()
+                    : prevDelivery.carrierUnlocks,
+                toolsAndGuides:
+                  typeof d.deliveryToolsAndGuides === 'string' &&
+                  d.deliveryToolsAndGuides.trim().length >= 2
+                    ? d.deliveryToolsAndGuides.trim()
+                    : prevDelivery.toolsAndGuides,
+              },
             };
             try {
               localStorage.setItem('servisoft_site_config_v1', JSON.stringify(nextConfig));
@@ -737,10 +916,65 @@ export function ServisoftApp() {
       }
     );
 
+    const qReviews = query(
+      collection(db, 'customer_reviews'),
+      where('isPublic', '==', true),
+      limit(50)
+    );
+    const unsubReviews = onSnapshot(
+      qReviews,
+      (snapshot) => {
+        if (!snapshot.empty) {
+          cloudReviewsLoadedRef.current = true;
+          setReviews((prevReviews) => {
+            const byId = new Map<string, CustomerReviewRecord>();
+            prevReviews.forEach((rev) => byId.set(rev.id, rev));
+            snapshot.docs.forEach((docSnap) => {
+              const d = docSnap.data();
+              const createdIso =
+                d.createdAt && typeof d.createdAt.toDate === 'function'
+                  ? d.createdAt.toDate().toISOString()
+                  : new Date().toISOString();
+              const updatedIso =
+                d.updatedAt && typeof d.updatedAt.toDate === 'function'
+                  ? d.updatedAt.toDate().toISOString()
+                  : createdIso;
+              byId.set(docSnap.id, {
+                id: docSnap.id,
+                ownerId: String(d.ownerId || 'customer'),
+                orderReference: String(d.orderReference || 'SG-2026-VERIFIED'),
+                itemTitle: String(d.itemTitle || 'Servicio GSM'),
+                authorName: String(d.authorName || 'Cliente verificado'),
+                rating: Number(d.rating) || 5,
+                comment: String(d.comment || ''),
+                isSample: Boolean(d.isSample),
+                isPublic: Boolean(d.isPublic),
+                createdAt: createdIso,
+                updatedAt: updatedIso,
+              });
+            });
+            const merged = Array.from(byId.values()).sort(
+              (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+            );
+            try {
+              localStorage.setItem('servisoft_reviews_v1', JSON.stringify(merged));
+            } catch {
+              // ignore
+            }
+            return merged;
+          });
+        }
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, 'customer_reviews');
+      }
+    );
+
     return () => {
       unsubCatalog();
       unsubConfig();
       unsubMedia();
+      unsubReviews();
     };
   }, [authReady]);
 
@@ -787,14 +1021,121 @@ export function ServisoftApp() {
       return;
     }
 
+    if (typeof window !== 'undefined' && isUnsupportedPopupProtocol(window.location.protocol)) {
+      throw new Error(
+        'En esta aplicación instalada, ingresa directamente tu correo de Google y contraseña en el formulario superior para iniciar sesión al instante.'
+      );
+    }
+
+    if (auth.currentUser) {
+      setUser(auth.currentUser);
+      await syncGoogleUserWithBackendSession(auth.currentUser);
+      return;
+    }
+
     const now = Date.now();
-    if (now - googleSignInLastTapRef.current < 1500) {
+    if (now - googleSignInLastTapRef.current < 1200) {
       return;
     }
     googleSignInLastTapRef.current = now;
 
+    prewarmGooglePopupResolver();
+
     try {
-      await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
+      const signedInUser = await new Promise<User>((resolve, reject) => {
+        let settled = false;
+        let focusReturnTimer: ReturnType<typeof setTimeout> | null = null;
+        let leftPageOnce = false;
+
+        const cleanUp = () => {
+          if (focusReturnTimer) {
+            clearTimeout(focusReturnTimer);
+            focusReturnTimer = null;
+          }
+          if (typeof window !== 'undefined') {
+            window.removeEventListener('blur', handleWindowBlur);
+            window.removeEventListener('focus', handleWindowFocus);
+          }
+          if (typeof document !== 'undefined') {
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+          }
+          unsubAuth();
+        };
+
+        const finishResolve = (u: User) => {
+          if (settled) return;
+          settled = true;
+          cleanUp();
+          resolve(u);
+        };
+
+        const finishReject = (err: unknown) => {
+          if (settled) return;
+          settled = true;
+          cleanUp();
+          reject(err);
+        };
+
+        const handleWindowBlur = () => {
+          leftPageOnce = true;
+        };
+
+        const scheduleFocusCheck = () => {
+          if (!leftPageOnce || settled) return;
+          if (focusReturnTimer) clearTimeout(focusReturnTimer);
+          focusReturnTimer = setTimeout(() => {
+            if (settled) return;
+            if (auth.currentUser) {
+              finishResolve(auth.currentUser);
+            } else {
+              finishReject({ code: 'auth/popup-closed-by-user' });
+            }
+          }, 3200);
+        };
+
+        const handleWindowFocus = () => {
+          scheduleFocusCheck();
+        };
+
+        const handleVisibilityChange = () => {
+          if (typeof document !== 'undefined') {
+            if (document.visibilityState === 'hidden') {
+              leftPageOnce = true;
+            } else if (document.visibilityState === 'visible') {
+              scheduleFocusCheck();
+            }
+          }
+        };
+
+        if (typeof window !== 'undefined') {
+          window.addEventListener('blur', handleWindowBlur);
+          window.addEventListener('focus', handleWindowFocus);
+        }
+        if (typeof document !== 'undefined') {
+          document.addEventListener('visibilitychange', handleVisibilityChange);
+        }
+
+        const unsubAuth = onAuthStateChanged(auth, (u) => {
+          if (u) {
+            finishResolve(u);
+          }
+        });
+
+        signInWithPopup(auth, googleProvider)
+          .then((cred) => {
+            finishResolve(cred.user);
+          })
+          .catch((err) => {
+            if (auth.currentUser) {
+              finishResolve(auth.currentUser);
+            } else {
+              finishReject(err);
+            }
+          });
+      });
+
+      setUser(signedInUser);
+      await syncGoogleUserWithBackendSession(signedInUser);
     } catch (err: unknown) {
       const code =
         err && typeof err === 'object' && 'code' in err
@@ -802,27 +1143,28 @@ export function ServisoftApp() {
           : '';
       if (code === 'auth/unauthorized-domain') {
         throw new Error(
-          `Este enlace temporal no está autorizado para Google. Abre ${CANONICAL_WEB_ORIGIN} para iniciar sesión.`
+          `Este enlace temporal no está autorizado para Google. Abre ${CANONICAL_WEB_ORIGIN} o ingresa tu correo de Google y contraseña arriba.`
         );
       }
       if (
         code === 'auth/popup-blocked' ||
+        code === 'auth/web-storage-unsupported' ||
         code === 'auth/operation-not-supported-in-this-environment'
       ) {
         throw new Error(
-          'Tu navegador bloqueó la ventana emergente de Google. Activa las ventanas emergentes para este sitio o entra directamente con tu usuario o correo y contraseña arriba.'
+          'Tu navegador bloqueó la ventana emergente o las cookies de terceros de Google. Escribe tu correo de Google y contraseña directamente en el formulario de arriba para entrar al instante.'
         );
       }
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         throw new Error(
-          'La ventana de Google se cerró antes de completar el acceso. Inténtalo de nuevo o entra con tu usuario o correo y contraseña.'
+          'La ventana de Google se cerró o no pudo comunicarse con esta pestaña. Puedes entrar directamente escribiendo tu correo de Google y contraseña arriba.'
         );
       }
       if (code === 'auth/network-request-failed') {
         throw new Error('Error de conexión. Revisa tu acceso a Internet e inténtalo de nuevo.');
       }
       throw new Error(
-        'No se pudo completar el inicio de sesión con Google. Inténtalo de nuevo o entra con tu usuario o correo y contraseña arriba.'
+        'No se pudo completar la ventana de Google. Escribe tu correo de Google y contraseña directamente en el formulario superior para acceder.'
       );
     } finally {
       googleSignInLastTapRef.current = 0;
@@ -830,10 +1172,18 @@ export function ServisoftApp() {
   };
 
   const handleGoogleSignOut = async () => {
+    const previousEmail = (user?.email || '').trim().toLowerCase();
     try {
       await signOut(auth);
     } catch (err) {
       console.error('Sign-out error:', err);
+    }
+    if (
+      previousEmail &&
+      account &&
+      account.username.trim().toLowerCase() === previousEmail
+    ) {
+      handleAccountLogout();
     }
   };
 
@@ -1020,6 +1370,10 @@ export function ServisoftApp() {
 
     if (isGoogleAdmin && user) {
       const path = 'site_configs/default_config';
+      const delivery = {
+        ...DEFAULT_DELIVERY_ESTIMATES,
+        ...(updated.deliveryEstimates || {}),
+      };
       try {
         await setDoc(doc(db, 'site_configs', 'default_config'), {
           whatsappNumber: updated.whatsappNumber.trim().slice(0, 40),
@@ -1029,6 +1383,10 @@ export function ServisoftApp() {
           legalJurisdiction: updated.legalJurisdiction.trim().slice(0, 120),
           legalTaxId: updated.legalTaxId.trim().slice(0, 60),
           legalAddress: updated.legalAddress.trim().slice(0, 200),
+          deliveryLicenses: delivery.licenses.trim().slice(0, 100),
+          deliveryRemoteServices: delivery.remoteServices.trim().slice(0, 100),
+          deliveryCarrierUnlocks: delivery.carrierUnlocks.trim().slice(0, 100),
+          deliveryToolsAndGuides: delivery.toolsAndGuides.trim().slice(0, 100),
           isPublic: true,
           authorId: user.uid,
           updatedAt: serverTimestamp(),
@@ -1040,6 +1398,322 @@ export function ServisoftApp() {
     }
 
     return { syncedToCloud: apiSynced };
+  };
+
+  const handleCustomerSubmitReview = async (
+    submission: PostPurchaseReviewSubmission
+  ): Promise<void> => {
+    const validation = validateCustomerReviewInput({
+      orderReference: submission.orderReference,
+      itemTitle: submission.itemTitle,
+      authorName: submission.authorName,
+      rating: submission.rating,
+      comment: submission.comment,
+      isSample: false,
+    });
+    if (!validation.valid || !validation.sanitized) {
+      throw new Error(validation.error || 'Verifica los datos de tu comentario.');
+    }
+
+    const sanitized = validation.sanitized;
+    const reviewId = sanitizeFirestoreId(
+      `rev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+    );
+    const nowIso = new Date().toISOString();
+
+    let createdRecord: CustomerReviewRecord = {
+      id: reviewId,
+      ownerId: user?.uid || account?.id || 'customer',
+      orderReference: sanitized.orderReference,
+      itemTitle: sanitized.itemTitle,
+      authorName: sanitized.authorName,
+      rating: sanitized.rating,
+      comment: sanitized.comment,
+      isSample: false,
+      isPublic: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    try {
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(sanitized),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.review) {
+        createdRecord = data.review as CustomerReviewRecord;
+      }
+    } catch {
+      // continue with local + Firestore
+    }
+
+    if (user && user.emailVerified) {
+      const docId = sanitizeFirestoreId(createdRecord.id || reviewId);
+      const path = `customer_reviews/${docId}`;
+      try {
+        await setDoc(doc(db, 'customer_reviews', docId), {
+          ownerId: user.uid,
+          orderReference: sanitized.orderReference,
+          itemTitle: sanitized.itemTitle,
+          authorName: sanitized.authorName,
+          rating: sanitized.rating,
+          comment: sanitized.comment,
+          isSample: false,
+          isPublic: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, path);
+      }
+    }
+
+    setReviews((prev) => {
+      const next = [createdRecord, ...prev.filter((r) => r.id !== createdRecord.id)];
+      try {
+        localStorage.setItem('servisoft_reviews_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleAdminSaveReview = async (
+    draft: AdminReviewDraftInput
+  ): Promise<{ syncedToCloud: boolean }> => {
+    if (!isAdminAccount || (!authToken && !isGoogleAdmin)) {
+      throw new Error('Debes iniciar sesión como administrador para editar los comentarios.');
+    }
+
+    const validation = validateCustomerReviewInput({
+      orderReference: draft.orderReference,
+      itemTitle: draft.itemTitle,
+      authorName: draft.authorName,
+      rating: draft.rating,
+      comment: draft.comment,
+      isSample: draft.isSample,
+    });
+    if (!validation.valid || !validation.sanitized) {
+      throw new Error(validation.error || 'Revisa los campos del comentario.');
+    }
+
+    const sanitized = validation.sanitized;
+    const isEditingExisting = Boolean(draft.id);
+    const targetId = sanitizeFirestoreId(
+      draft.id || `rev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+    );
+    const nowIso = new Date().toISOString();
+
+    const updatedRecord: CustomerReviewRecord = {
+      id: targetId,
+      ownerId: user?.uid || account?.id || 'admin_servisoftgsm',
+      orderReference: sanitized.orderReference,
+      itemTitle: sanitized.itemTitle,
+      authorName: sanitized.authorName,
+      rating: sanitized.rating,
+      comment: sanitized.comment,
+      isSample: sanitized.isSample,
+      isPublic: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    setReviews((prev) => {
+      const exists = prev.some((r) => r.id === targetId);
+      const next = exists
+        ? prev.map((r) => (r.id === targetId ? { ...r, ...updatedRecord, createdAt: r.createdAt } : r))
+        : [updatedRecord, ...prev];
+      try {
+        localStorage.setItem('servisoft_reviews_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+
+    let apiSynced = false;
+    if (authToken) {
+      try {
+        const url = isEditingExisting
+          ? `/api/reviews/${encodeURIComponent(targetId)}`
+          : '/api/reviews';
+        const method = isEditingExisting ? 'PUT' : 'POST';
+        const res = await fetch(url, {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify(sanitized),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && Array.isArray(data.reviews)) {
+          apiSynced = true;
+          setReviews(data.reviews);
+          try {
+            localStorage.setItem('servisoft_reviews_v1', JSON.stringify(data.reviews));
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        // local state updated
+      }
+    }
+
+    if (isGoogleAdmin && user) {
+      const path = `customer_reviews/${targetId}`;
+      try {
+        const docRef = doc(db, 'customer_reviews', targetId);
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          await updateDoc(docRef, {
+            itemTitle: sanitized.itemTitle,
+            authorName: sanitized.authorName,
+            rating: sanitized.rating,
+            comment: sanitized.comment,
+            isSample: sanitized.isSample,
+            isPublic: true,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(docRef, {
+            ownerId: user.uid,
+            orderReference: sanitized.orderReference,
+            itemTitle: sanitized.itemTitle,
+            authorName: sanitized.authorName,
+            rating: sanitized.rating,
+            comment: sanitized.comment,
+            isSample: sanitized.isSample,
+            isPublic: true,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        return { syncedToCloud: true };
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, path);
+      }
+    }
+
+    return { syncedToCloud: apiSynced };
+  };
+
+  const handleAdminDeleteReview = async (
+    reviewId: string
+  ): Promise<{ syncedToCloud: boolean }> => {
+    if (!isAdminAccount || (!authToken && !isGoogleAdmin)) {
+      throw new Error('Debes iniciar sesión como administrador para eliminar comentarios.');
+    }
+
+    setReviews((prev) => {
+      const next = prev.filter((r) => r.id !== reviewId);
+      try {
+        localStorage.setItem('servisoft_reviews_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+
+    let apiSynced = false;
+    if (authToken) {
+      try {
+        const res = await fetch(`/api/reviews/${encodeURIComponent(reviewId)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && Array.isArray(data.reviews)) {
+          apiSynced = true;
+          setReviews(data.reviews);
+          try {
+            localStorage.setItem('servisoft_reviews_v1', JSON.stringify(data.reviews));
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        // local state updated
+      }
+    }
+
+    if (isGoogleAdmin) {
+      const path = `customer_reviews/${reviewId}`;
+      try {
+        const docRef = doc(db, 'customer_reviews', reviewId);
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          await deleteDoc(docRef);
+        }
+        return { syncedToCloud: true };
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, path);
+      }
+    }
+
+    return { syncedToCloud: apiSynced };
+  };
+
+  const handleQuickOrderLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanRef = lookupRefInput.trim().toUpperCase();
+    setLookupError(null);
+    setLookupResult(null);
+
+    if (cleanRef.length < 4) {
+      setLookupError('Ingresa un código de referencia válido (ej. SG-2026-AB12CD).');
+      return;
+    }
+
+    setLookupLoading(true);
+    try {
+      // Check local orders cache first
+      try {
+        const rawLocal = localStorage.getItem('servisoft_local_orders_v1');
+        if (rawLocal) {
+          const parsedLocal = JSON.parse(rawLocal);
+          if (Array.isArray(parsedLocal)) {
+            const match = parsedLocal.find(
+              (o: { reference?: string }) =>
+                typeof o?.reference === 'string' && o.reference.toUpperCase() === cleanRef
+            );
+            if (match) {
+              setLookupResult({
+                reference: match.reference,
+                itemTitle: match.itemTitle || 'Servicio solicitado',
+                itemType: match.itemType || 'service',
+                priceLabel: match.priceLabel || 'Consultar tarifa',
+                status: match.status || 'pending',
+                updatedAt: match.updatedAt || match.createdAt || new Date().toISOString(),
+              });
+              return;
+            }
+          }
+        }
+      } catch {
+        // continue to server lookup
+      }
+
+      const res = await fetch(`/api/orders/lookup/${encodeURIComponent(cleanRef)}`);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.order) {
+        setLookupResult(data.order);
+      } else {
+        setLookupError(
+          typeof data.error === 'string' && data.error.trim()
+            ? data.error.trim()
+            : 'No se encontró ningún pedido con ese código de referencia.'
+        );
+      }
+    } catch {
+      setLookupError('No se pudo consultar el estado del pedido en este momento.');
+    } finally {
+      setLookupLoading(false);
+    }
   };
 
   const handleSaveSiteMedia = async (
@@ -1606,6 +2280,140 @@ export function ServisoftApp() {
                       <Bot className="w-4 h-4 text-[#8F9BFF]" />
                       <span>Consultar a Hermes GSM</span>
                     </button>
+                  </div>
+                </div>
+
+                {/* Live Editable Delivery Estimates + Quick Order Reference Lookup */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                  <div className="lg:col-span-7 bg-[#0E1028] border border-white/12 rounded-2xl p-6 space-y-4 flex flex-col justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-sm font-bold text-white">
+                        <Clock className="w-4 h-4 text-[#8F9BFF]" />
+                        <span>Tiempos estimados de entrega</span>
+                      </div>
+                      {isAdminAccount && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAdminInitialTab('company');
+                            setIsAdminOpen(true);
+                          }}
+                          className="text-xs font-semibold text-[#9BA7FF] hover:text-white underline cursor-pointer"
+                        >
+                          Editar tiempos en Panel Admin
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                      <div className="p-3.5 rounded-xl bg-[#080914] border border-white/10 space-y-1">
+                        <div className="text-xs text-[#9BA7FF] font-medium">
+                          Licencias digitales y créditos
+                        </div>
+                        <div className="font-semibold text-white">
+                          {siteConfig.deliveryEstimates?.licenses ||
+                            DEFAULT_DELIVERY_ESTIMATES.licenses}
+                        </div>
+                      </div>
+                      <div className="p-3.5 rounded-xl bg-[#080914] border border-white/10 space-y-1">
+                        <div className="text-xs text-[#9BA7FF] font-medium">
+                          Servicios remotos y asesorías 1 a 1
+                        </div>
+                        <div className="font-semibold text-white">
+                          {siteConfig.deliveryEstimates?.remoteServices ||
+                            DEFAULT_DELIVERY_ESTIMATES.remoteServices}
+                        </div>
+                      </div>
+                      <div className="p-3.5 rounded-xl bg-[#080914] border border-white/10 space-y-1">
+                        <div className="text-xs text-[#9BA7FF] font-medium">
+                          Desbloqueo de red por operadora
+                        </div>
+                        <div className="font-semibold text-white">
+                          {siteConfig.deliveryEstimates?.carrierUnlocks ||
+                            DEFAULT_DELIVERY_ESTIMATES.carrierUnlocks}
+                        </div>
+                      </div>
+                      <div className="p-3.5 rounded-xl bg-[#080914] border border-white/10 space-y-1">
+                        <div className="text-xs text-[#9BA7FF] font-medium">
+                          Herramientas y guías técnicas
+                        </div>
+                        <div className="font-semibold text-white">
+                          {siteConfig.deliveryEstimates?.toolsAndGuides ||
+                            DEFAULT_DELIVERY_ESTIMATES.toolsAndGuides}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Quick Order Tracker by Reference Code (SG-2026-...) */}
+                  <div className="lg:col-span-5 bg-[#0E1028] border border-white/12 rounded-2xl p-6 space-y-4 flex flex-col justify-between">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 text-sm font-bold text-white">
+                        <Search className="w-4 h-4 text-[#8F9BFF]" />
+                        <span>Consulta rápida de pedido</span>
+                      </div>
+                      <p className="text-xs text-[#E5E7EB]/75 leading-relaxed">
+                        Ingresa tu código de referencia (ej.{' '}
+                        <span className="font-mono text-white">SG-2026-AB12CD</span>) para ver el
+                        estado y tiempo estimado sin necesidad de iniciar sesión.
+                      </p>
+                    </div>
+
+                    <form onSubmit={handleQuickOrderLookup} className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={lookupRefInput}
+                          onChange={(e) => setLookupRefInput(e.target.value.toUpperCase())}
+                          placeholder="Código SG-2026-..."
+                          aria-label="Código de referencia del pedido"
+                          className="flex-1 px-3.5 py-2.5 text-sm font-mono bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-xl text-white placeholder:text-[#E5E7EB]/40 outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={lookupLoading}
+                          className="px-4 py-2.5 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          {lookupLoading ? 'Buscando...' : 'Consultar'}
+                        </button>
+                      </div>
+
+                      {lookupError && (
+                        <p className="text-xs text-red-300 bg-red-950/50 border border-red-500/35 rounded-lg p-2.5">
+                          {lookupError}
+                        </p>
+                      )}
+
+                      {lookupResult && (
+                        <div className="p-3.5 rounded-xl bg-[#080914] border border-white/12 space-y-1.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-white">
+                              {lookupResult.reference}
+                            </span>
+                            <span
+                              className={`font-semibold ${
+                                getOrderStatusMeta(lookupResult.status).toneClass
+                              }`}
+                            >
+                              {getOrderStatusMeta(lookupResult.status).label}
+                            </span>
+                          </div>
+                          <div className="text-sm font-semibold text-white">
+                            {lookupResult.itemTitle}
+                          </div>
+                          <div className="text-[#9BA7FF]">
+                            Entrega estimada:{' '}
+                            <strong className="text-white">
+                              {resolveEstimatedDeliveryTime(
+                                siteConfig,
+                                lookupResult.itemType,
+                                lookupResult.itemTitle
+                              )}
+                            </strong>
+                          </div>
+                        </div>
+                      )}
+                    </form>
                   </div>
                 </div>
               </div>
@@ -2506,6 +3314,7 @@ export function ServisoftApp() {
             user={user}
             authReady={authReady}
             account={account}
+            authToken={authToken}
             siteConfig={siteConfig}
             onSignInWithGoogle={handleGoogleSignIn}
             onSignOutGoogle={handleGoogleSignOut}
@@ -2516,8 +3325,19 @@ export function ServisoftApp() {
             onAccountLogout={handleAccountLogout}
             onNavigateToServices={() => navigateToSection('servicios')}
             onNavigateToLicenses={() => navigateToSection('licencias')}
+            onSubmitReview={handleCustomerSubmitReview}
           />
         )}
+
+        {/* CARRUSEL DE COMENTARIOS Y OPINIONES AL FINAL DE LA PÁGINA */}
+        <ReviewsCarouselSection
+          reviews={reviews}
+          isAdminAccount={isAdminAccount}
+          onOpenAdminReviews={() => {
+            setAdminInitialTab('reviews');
+            setIsAdminOpen(true);
+          }}
+        />
       </main>
 
       {/* QUIET ARCHITECTURAL FOOTER */}
@@ -2697,15 +3517,17 @@ export function ServisoftApp() {
         </div>
       )}
 
-      {/* Service & License Acquisition Modal (WhatsApp + Email Delivery + Firestore Sync) */}
+      {/* Service & License Acquisition Modal (WhatsApp + Email Delivery + Firestore Sync + Post-Purchase Review) */}
       <ServiceOrderModal
         item={orderItem}
         onClose={() => setOrderItem(null)}
         siteConfig={siteConfig}
         authToken={authToken}
         user={user}
+        defaultAuthorName={account?.username || user?.displayName || ''}
         onSignInWithGoogle={handleGoogleSignIn}
         onOpenMyOrders={() => navigateToSection('mis-pedidos')}
+        onSubmitReview={handleCustomerSubmitReview}
       />
 
       {/* Hermes GSM Floating Chatbot */}
@@ -2734,6 +3556,7 @@ export function ServisoftApp() {
         <AdminPanelModal
           isOpen={isAdminOpen}
           onClose={() => setIsAdminOpen(false)}
+          initialTab={adminInitialTab}
           account={account}
           authToken={authToken}
           user={user}
@@ -2749,6 +3572,9 @@ export function ServisoftApp() {
           siteMedia={siteMedia}
           onSaveSiteMedia={handleSaveSiteMedia}
           onResetSiteMedia={handleResetSiteMedia}
+          reviews={reviews}
+          onSaveReview={handleAdminSaveReview}
+          onDeleteReview={handleAdminDeleteReview}
         />
       )}
 

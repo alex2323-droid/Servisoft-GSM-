@@ -8,6 +8,10 @@ import {
   ShieldCheck,
   Smartphone,
   ClipboardList,
+  Clock,
+  Copy,
+  Check,
+  Star,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
@@ -16,6 +20,7 @@ import {
   CatalogItemRecord,
   SiteConfigRecord,
   buildWhatsAppLink,
+  resolveEstimatedDeliveryTime,
 } from '../utils/catalogLogic';
 import {
   validateServiceOrderInput,
@@ -24,14 +29,24 @@ import {
   sanitizeFirestoreId,
 } from '../utils/orderLogic';
 
+export interface PostPurchaseReviewSubmission {
+  orderReference: string;
+  itemTitle: string;
+  authorName: string;
+  rating: number;
+  comment: string;
+}
+
 interface ServiceOrderModalProps {
   item: CatalogItemRecord | null;
   onClose: () => void;
   siteConfig: SiteConfigRecord;
   authToken: string | null;
   user: User | null;
+  defaultAuthorName?: string;
   onSignInWithGoogle?: () => Promise<void>;
   onOpenMyOrders?: () => void;
+  onSubmitReview?: (submission: PostPurchaseReviewSubmission) => Promise<void>;
 }
 
 interface CreatedOrderReceipt {
@@ -51,8 +66,10 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
   siteConfig,
   authToken,
   user,
+  defaultAuthorName = '',
   onSignInWithGoogle,
   onOpenMyOrders,
+  onSubmitReview,
 }) => {
   const [customerWhatsApp, setCustomerWhatsApp] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -63,20 +80,56 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<CreatedOrderReceipt | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
+
+  // Post-purchase review form state
+  const [reviewAuthorName, setReviewAuthorName] = useState('');
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewSubmitted, setReviewSubmitted] = useState(false);
 
   useEffect(() => {
     if (!item) return;
     setErrors({});
     setServerError(null);
     setReceipt(null);
+    setCopiedRef(false);
+    setReviewSubmitted(false);
+    setReviewError(null);
+    setReviewRating(5);
+    setReviewComment('');
     if (user?.email && !customerEmail) {
       setCustomerEmail(user.email);
     }
-  }, [item, user?.email]);
+    const candidateName =
+      defaultAuthorName ||
+      user?.displayName ||
+      (user?.email ? user.email.split('@')[0] : '') ||
+      '';
+    setReviewAuthorName(candidateName);
+  }, [item, user?.email, user?.displayName, defaultAuthorName]);
 
   if (!item) return null;
 
   const isLicenseLike = item.itemType === 'license' || item.ctaMode === 'license';
+  const estimatedDeliveryTime = resolveEstimatedDeliveryTime(
+    siteConfig,
+    item.itemType,
+    item.title,
+    item.durationLabel
+  );
+
+  const handleCopyReference = async (refCode: string) => {
+    try {
+      await navigator.clipboard.writeText(refCode);
+      setCopiedRef(true);
+      setTimeout(() => setCopiedRef(false), 2500);
+    } catch {
+      setCopiedRef(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,7 +174,8 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
         customerEmail: sanitized.customerEmail,
         deviceOrSerial: sanitized.deviceOrSerial || '',
         notes: sanitized.notes || '',
-        accountUsername: user?.displayName || user?.email || 'Cliente',
+        accountUsername:
+          defaultAuthorName || user?.displayName || user?.email || 'Cliente',
         ownershipConfirmed: true,
         status: 'pending' as const,
         createdAt: orderReceipt.createdAt,
@@ -204,10 +258,51 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
         }
       }
 
+      if (!reviewAuthorName.trim() && sanitized.customerEmail) {
+        setReviewAuthorName(sanitized.customerEmail.split('@')[0]);
+      }
+
       persistLocalCache(finalReceipt);
       setReceipt(finalReceipt);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleReviewFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!receipt || !onSubmitReview) return;
+    setReviewError(null);
+
+    const cleanName = reviewAuthorName.trim();
+    const cleanComment = reviewComment.trim();
+    if (cleanName.length < 2) {
+      setReviewError('Indica tu nombre o el nombre de tu taller (mínimo 2 caracteres).');
+      return;
+    }
+    if (cleanComment.length < 5) {
+      setReviewError('Escribe un comentario breve sobre tu compra (mínimo 5 caracteres).');
+      return;
+    }
+
+    setReviewSubmitting(true);
+    try {
+      await onSubmitReview({
+        orderReference: receipt.reference,
+        itemTitle: receipt.itemTitle,
+        authorName: cleanName,
+        rating: reviewRating,
+        comment: cleanComment,
+      });
+      setReviewSubmitted(true);
+    } catch (err) {
+      setReviewError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'No se pudo publicar tu comentario. Inténtalo nuevamente.'
+      );
+    } finally {
+      setReviewSubmitting(false);
     }
   };
 
@@ -218,7 +313,7 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
       aria-labelledby="service-order-modal-title"
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
     >
-      <div className="bg-[#0E1028] border border-white/15 rounded-2xl max-w-lg w-full p-6 sm:p-7 space-y-5 shadow-2xl my-auto">
+      <div className="bg-[#0E1028] border border-white/15 rounded-2xl max-w-lg w-full p-6 sm:p-7 space-y-5 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
           <div className="space-y-1">
             <h2 id="service-order-modal-title" className="text-xl font-bold text-white tracking-tight">
@@ -239,17 +334,23 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
           </button>
         </div>
 
-        {/* Selected item summary */}
-        <div className="pb-4 border-b border-white/10 space-y-1">
+        {/* Selected item summary + editable estimated delivery time */}
+        <div className="pb-4 border-b border-white/10 space-y-2">
           <div className="text-sm text-[#E5E7EB]/65">{item.category}</div>
           <div className="text-base font-bold text-white">{item.title}</div>
-          <div className="flex items-center justify-between text-sm text-[#E5E7EB]/80 pt-1.5 tabular-nums">
+          <div className="flex items-center justify-between text-sm text-[#E5E7EB]/80 pt-1 tabular-nums">
             <span>{item.durationLabel}</span>
             <strong className="text-white font-semibold">{item.priceLabel}</strong>
           </div>
+          <div className="flex items-center gap-2 text-xs text-[#9BA7FF] pt-1">
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              Tiempo estimado de entrega: <strong className="text-white">{estimatedDeliveryTime}</strong>
+            </span>
+          </div>
         </div>
 
-        {!user && !receipt && onSignInWithGoogle && (
+        {!user && !authToken && !receipt && onSignInWithGoogle && (
           <div className="p-3.5 rounded-xl bg-[#080914] border border-white/12 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-[#E5E7EB]/80 leading-relaxed">
               Conecta tu cuenta de Google para guardar este pedido en tu historial en la nube de{' '}
@@ -279,22 +380,162 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
         {receipt ? (
           <div className="space-y-5">
             <div className="p-4 rounded-xl bg-emerald-950/50 border border-emerald-500/35 space-y-3">
-              <div className="flex items-center gap-2 font-semibold text-white">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                <span>Solicitud registrada correctamente</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-white">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span>Solicitud registrada correctamente</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyReference(receipt.reference)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-[#080914] hover:bg-white/10 border border-white/15 rounded-lg transition-colors cursor-pointer shrink-0"
+                >
+                  {copiedRef ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-[#9BA7FF]" />
+                      <span>Copiar código</span>
+                    </>
+                  )}
+                </button>
               </div>
               <p className="text-sm text-emerald-100/90 leading-relaxed">
-                Referencia <strong className="text-white tabular-nums">{receipt.reference}</strong>.
+                Referencia <strong className="text-white font-mono tabular-nums">{receipt.reference}</strong>.
                 Enviaremos tu licencia o instrucciones del servicio al WhatsApp{' '}
                 <strong className="text-white tabular-nums">{receipt.customerWhatsApp}</strong> y al
                 correo <strong className="text-white">{receipt.customerEmail}</strong>.
               </p>
+              <div className="flex items-center gap-2 text-xs text-emerald-200/90 pt-1">
+                <Clock className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                <span>
+                  Tiempo estimado de entrega:{' '}
+                  <strong className="text-white">{estimatedDeliveryTime}</strong>
+                </span>
+              </div>
               {receipt.savedToCloud && (
                 <p className="text-xs text-emerald-300/90">
                   Pedido guardado en tu cuenta y visible al instante en Mis Pedidos.
                 </p>
               )}
             </div>
+
+            {/* Post-Purchase Customer Review & Star Rating Form */}
+            {onSubmitReview && (
+              <div className="p-4 rounded-xl bg-[#080914] border border-white/12 space-y-3.5">
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-white">
+                    Califica tu experiencia de compra
+                  </h3>
+                  <p className="text-xs text-[#E5E7EB]/70">
+                    Deja una puntuación de 1 a 5 estrellas y un comentario sobre tu solicitud{' '}
+                    <span className="font-mono text-white">{receipt.reference}</span>.
+                  </p>
+                </div>
+
+                {reviewSubmitted ? (
+                  <div className="p-3 rounded-lg bg-emerald-950/50 border border-emerald-500/35 flex items-center gap-2 text-xs text-emerald-200">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>
+                      ¡Gracias! Tu comentario y puntuación de {reviewRating} estrellas ya aparecen en
+                      el carrusel de opiniones de la página.
+                    </span>
+                  </div>
+                ) : (
+                  <form onSubmit={handleReviewFormSubmit} className="space-y-3">
+                    {reviewError && (
+                      <div className="p-2.5 rounded-lg bg-red-950/60 border border-red-500/40 text-xs text-red-200">
+                        {reviewError}
+                      </div>
+                    )}
+
+                    {/* 1-5 Star Selector */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[#E5E7EB]">Tu puntuación:</span>
+                      <div
+                        role="radiogroup"
+                        aria-label="Seleccionar puntuación de 1 a 5 estrellas"
+                        className="inline-flex items-center gap-1"
+                      >
+                        {[1, 2, 3, 4, 5].map((starValue) => {
+                          const active = starValue <= reviewRating;
+                          return (
+                            <button
+                              key={starValue}
+                              type="button"
+                              role="radio"
+                              aria-checked={reviewRating === starValue}
+                              aria-label={`${starValue} ${starValue === 1 ? 'estrella' : 'estrellas'}`}
+                              onClick={() => setReviewRating(starValue)}
+                              className="p-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer"
+                            >
+                              <Star
+                                className={`w-5 h-5 ${
+                                  active
+                                    ? 'text-amber-400 fill-amber-400'
+                                    : 'text-white/25'
+                                }`}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="post-order-review-author"
+                        className="block text-xs font-medium text-[#E5E7EB]/85 mb-1"
+                      >
+                        Tu nombre o nombre del taller
+                      </label>
+                      <input
+                        id="post-order-review-author"
+                        type="text"
+                        required
+                        maxLength={80}
+                        value={reviewAuthorName}
+                        onChange={(e) => setReviewAuthorName(e.target.value)}
+                        placeholder="Ej. Taller GSM Express"
+                        className="w-full px-3 py-2 text-xs bg-[#0E1028] border border-white/15 focus:border-[#3535D9] rounded-lg text-white outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="post-order-review-comment"
+                        className="block text-xs font-medium text-[#E5E7EB]/85 mb-1"
+                      >
+                        Tu comentario
+                      </label>
+                      <textarea
+                        id="post-order-review-comment"
+                        rows={2}
+                        required
+                        maxLength={500}
+                        value={reviewComment}
+                        onChange={(e) => setReviewComment(e.target.value)}
+                        placeholder="Comparte qué te pareció la atención, rapidez o plataforma..."
+                        className="w-full px-3 py-2 text-xs bg-[#0E1028] border border-white/15 focus:border-[#3535D9] rounded-lg text-white outline-none"
+                      />
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={reviewSubmitting}
+                        className="px-4 py-2 text-xs font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+                      >
+                        {reviewSubmitting ? 'Publicando...' : 'Publicar comentario y puntuación'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
               <button

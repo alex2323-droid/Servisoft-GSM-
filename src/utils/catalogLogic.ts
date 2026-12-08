@@ -22,6 +22,13 @@ export interface CatalogItemRecord {
   authorId: string;
 }
 
+export interface DeliveryEstimatesConfig {
+  licenses: string;
+  remoteServices: string;
+  carrierUnlocks: string;
+  toolsAndGuides: string;
+}
+
 export interface SiteConfigRecord {
   whatsappNumber: string;
   contactEmail: string;
@@ -30,11 +37,26 @@ export interface SiteConfigRecord {
   legalJurisdiction: string;
   legalTaxId: string;
   legalAddress: string;
+  deliveryEstimates?: DeliveryEstimatesConfig;
   socialLinks: {
     telegram: string;
     youtube: string;
     instagram: string;
   };
+}
+
+export interface CustomerReviewRecord {
+  id: string;
+  ownerId: string;
+  orderReference: string;
+  itemTitle: string;
+  authorName: string;
+  rating: number;
+  comment: string;
+  isSample: boolean;
+  isPublic: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ContactFormInput {
@@ -119,6 +141,13 @@ export const LICENSE_CATEGORIES = [
   'Servicios digitales',
 ] as const;
 
+export const DEFAULT_DELIVERY_ESTIMATES: DeliveryEstimatesConfig = {
+  licenses: '15 a 45 minutos (activación digital)',
+  remoteServices: '30 a 90 minutos (conexión asistida)',
+  carrierUnlocks: '24 a 72 horas hábiles (según operadora)',
+  toolsAndGuides: 'Entrega inmediata / Acceso directo',
+};
+
 export const INITIAL_SITE_CONFIG: SiteConfigRecord = {
   whatsappNumber: '00000000000',
   contactEmail: 'contacto@servisoftgsm.demo',
@@ -127,12 +156,163 @@ export const INITIAL_SITE_CONFIG: SiteConfigRecord = {
   legalJurisdiction: 'Jurisdicción / País Editable en Panel Admin',
   legalTaxId: 'ID-FISCAL-DEMO-0000',
   legalAddress: 'Dirección Fiscal de Demostración · Editable en Panel de Administración',
+  deliveryEstimates: { ...DEFAULT_DELIVERY_ESTIMATES },
   socialLinks: {
     telegram: 'https://t.me/servisoftgsm_demo',
     youtube: 'https://youtube.com/@servisoftgsm_demo',
     instagram: 'https://instagram.com/servisoftgsm_demo',
   },
 };
+
+export const INITIAL_SAMPLE_REVIEWS: CustomerReviewRecord[] = [
+  {
+    id: 'rev_sample_1',
+    ownerId: 'demo_seed',
+    orderReference: 'SG-2026-DEMO01',
+    itemTitle: 'UnlockTool — Licencia Digital',
+    authorName: 'Carlos M. · Laboratorio GSM Bogotá [Muestra]',
+    rating: 5,
+    comment:
+      'Activación de UnlockTool procesada en menos de 25 minutos. Nos enviaron confirmación al correo y seguimiento directo por WhatsApp.',
+    isSample: true,
+    isPublic: true,
+    createdAt: '2026-12-01T14:20:00.000Z',
+    updatedAt: '2026-12-01T14:20:00.000Z',
+  },
+  {
+    id: 'rev_sample_2',
+    ownerId: 'demo_seed',
+    orderReference: 'SG-2026-DEMO02',
+    itemTitle: 'Desbloqueo de Red iPhone — AT&T (USA)',
+    authorName: 'Alejandro R. · Servicio Técnico Monterrey [Muestra]',
+    rating: 5,
+    comment:
+      'Liberación oficial de iPhone 15 Pro Max de AT&T completada dentro del plazo estimado. Excelente comunicación durante todo el proceso.',
+    isSample: true,
+    isPublic: true,
+    createdAt: '2026-12-02T16:45:00.000Z',
+    updatedAt: '2026-12-02T16:45:00.000Z',
+  },
+  {
+    id: 'rev_sample_3',
+    ownerId: 'demo_seed',
+    orderReference: 'SG-2026-DEMO03',
+    itemTitle: 'Servicios Remotos GSM Asistidos',
+    authorName: 'Javier T. · MobileFix Madrid [Muestra]',
+    rating: 5,
+    comment:
+      'Soporte remoto 1 a 1 impecable para configurar los drivers USB y recuperar un equipo con error de partición sin perder información.',
+    isSample: true,
+    isPublic: true,
+    createdAt: '2026-12-03T11:10:00.000Z',
+    updatedAt: '2026-12-03T11:10:00.000Z',
+  },
+  {
+    id: 'rev_sample_4',
+    ownerId: 'demo_seed',
+    orderReference: 'SG-2026-DEMO04',
+    itemTitle: 'Chimera Tool — Activaciones y Créditos',
+    authorName: 'Diego V. · Taller Celular Lima [Muestra]',
+    rating: 5,
+    comment:
+      'Recarga de créditos Chimera acreditada súper rápido. El panel de Mis Pedidos permite revisar el código de referencia en segundos.',
+    isSample: true,
+    isPublic: true,
+    createdAt: '2026-12-04T18:30:00.000Z',
+    updatedAt: '2026-12-04T18:30:00.000Z',
+  },
+];
+
+export function resolveEstimatedDeliveryTime(
+  siteConfig: SiteConfigRecord,
+  itemType: CatalogItemType | 'request',
+  itemTitle = '',
+  itemDurationLabel = ''
+): string {
+  const estimates = siteConfig.deliveryEstimates || DEFAULT_DELIVERY_ESTIMATES;
+  const trimmedDuration = itemDurationLabel.trim();
+  const lowerTitle = itemTitle.toLowerCase();
+
+  if (itemType === 'license') {
+    return estimates.licenses || DEFAULT_DELIVERY_ESTIMATES.licenses;
+  }
+  if (
+    lowerTitle.includes('desbloqueo') ||
+    lowerTitle.includes('t-mobile') ||
+    lowerTitle.includes('at&t') ||
+    lowerTitle.includes('verizon') ||
+    lowerTitle.includes('claro') ||
+    lowerTitle.includes('operador')
+  ) {
+    return estimates.carrierUnlocks || DEFAULT_DELIVERY_ESTIMATES.carrierUnlocks;
+  }
+  if (itemType === 'service' || itemType === 'request') {
+    return estimates.remoteServices || DEFAULT_DELIVERY_ESTIMATES.remoteServices;
+  }
+  return trimmedDuration || estimates.toolsAndGuides || DEFAULT_DELIVERY_ESTIMATES.toolsAndGuides;
+}
+
+export function validateCustomerReviewInput(input: {
+  orderReference?: string;
+  itemTitle?: string;
+  authorName?: string;
+  rating?: number;
+  comment?: string;
+  isSample?: boolean;
+  isPublic?: boolean;
+}): {
+  valid: boolean;
+  error?: string;
+  sanitized?: {
+    orderReference: string;
+    itemTitle: string;
+    authorName: string;
+    rating: number;
+    comment: string;
+    isSample: boolean;
+    isPublic: boolean;
+  };
+} {
+  const rawRef = (input.orderReference || 'SG-2026-CLIENT')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9\-]/g, '')
+    .slice(0, 40);
+  const orderReference = rawRef.length >= 4 ? rawRef : 'SG-2026-CLIENT';
+
+  const itemTitle = (input.itemTitle || 'Servicio Servisoft GSM').trim().slice(0, 140);
+  if (itemTitle.length < 2) {
+    return { valid: false, error: 'Indica el servicio o licencia adquirida.' };
+  }
+
+  const authorName = (input.authorName || '').trim().slice(0, 80);
+  if (authorName.length < 2) {
+    return { valid: false, error: 'Ingresa tu nombre o el nombre de tu taller (mínimo 2 caracteres).' };
+  }
+
+  const rating = Number(input.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return { valid: false, error: 'Selecciona una puntuación válida entre 1 y 5 estrellas.' };
+  }
+
+  const comment = (input.comment || '').trim().slice(0, 500);
+  if (comment.length < 5) {
+    return { valid: false, error: 'Escribe un comentario de al menos 5 caracteres.' };
+  }
+
+  return {
+    valid: true,
+    sanitized: {
+      orderReference,
+      itemTitle,
+      authorName,
+      rating,
+      comment,
+      isSample: Boolean(input.isSample),
+      isPublic: input.isPublic !== false,
+    },
+  };
+}
 
 export const INITIAL_CATALOG_ITEMS: CatalogItemRecord[] = [
   // 1. HERRAMIENTAS (7 categories)

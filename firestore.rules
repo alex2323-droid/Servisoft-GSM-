@@ -122,7 +122,9 @@ service cloud.firestore {
         data.keys().hasOnly([
           'whatsappNumber', 'contactEmail', 'businessHours',
           'legalEntityName', 'legalJurisdiction', 'legalTaxId',
-          'legalAddress', 'isPublic', 'authorId', 'updatedAt'
+          'legalAddress', 'isPublic', 'authorId', 'updatedAt',
+          'deliveryLicenses', 'deliveryRemoteServices',
+          'deliveryCarrierUnlocks', 'deliveryToolsAndGuides'
         ]) &&
         data.whatsappNumber is string && data.whatsappNumber.size() >= 5 && data.whatsappNumber.size() <= 40 &&
         data.contactEmail is string && data.contactEmail.size() >= 5 && data.contactEmail.size() <= 120 &&
@@ -131,6 +133,10 @@ service cloud.firestore {
         data.legalJurisdiction is string && data.legalJurisdiction.size() >= 2 && data.legalJurisdiction.size() <= 120 &&
         data.legalTaxId is string && data.legalTaxId.size() >= 2 && data.legalTaxId.size() <= 60 &&
         data.legalAddress is string && data.legalAddress.size() >= 2 && data.legalAddress.size() <= 200 &&
+        (!('deliveryLicenses' in data) || (data.deliveryLicenses is string && data.deliveryLicenses.size() >= 2 && data.deliveryLicenses.size() <= 100)) &&
+        (!('deliveryRemoteServices' in data) || (data.deliveryRemoteServices is string && data.deliveryRemoteServices.size() >= 2 && data.deliveryRemoteServices.size() <= 100)) &&
+        (!('deliveryCarrierUnlocks' in data) || (data.deliveryCarrierUnlocks is string && data.deliveryCarrierUnlocks.size() >= 2 && data.deliveryCarrierUnlocks.size() <= 100)) &&
+        (!('deliveryToolsAndGuides' in data) || (data.deliveryToolsAndGuides is string && data.deliveryToolsAndGuides.size() >= 2 && data.deliveryToolsAndGuides.size() <= 100)) &&
         data.isPublic is bool &&
         isValidId(data.authorId) &&
         data.updatedAt is timestamp;
@@ -149,6 +155,28 @@ service cloud.firestore {
         data.altText is string && data.altText.size() >= 2 && data.altText.size() <= 140 &&
         data.isPublic is bool &&
         isValidId(data.authorId) &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: CustomerReview
+    function isValidCustomerReview(data) {
+      return data.keys().hasAll([
+          'ownerId', 'orderReference', 'itemTitle', 'authorName',
+          'rating', 'comment', 'isSample', 'isPublic', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'orderReference', 'itemTitle', 'authorName',
+          'rating', 'comment', 'isSample', 'isPublic', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.orderReference is string && data.orderReference.size() >= 4 && data.orderReference.size() <= 40 && data.orderReference.matches('^[A-Z0-9\\-]+$') &&
+        data.itemTitle is string && data.itemTitle.size() >= 2 && data.itemTitle.size() <= 140 &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 500 &&
+        data.isSample is bool &&
+        data.isPublic is bool &&
+        data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
@@ -282,7 +310,9 @@ service cloud.firestore {
           isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'whatsappNumber', 'contactEmail', 'businessHours',
             'legalEntityName', 'legalJurisdiction', 'legalTaxId',
-            'legalAddress', 'isPublic', 'authorId', 'updatedAt'
+            'legalAddress', 'isPublic', 'authorId', 'updatedAt',
+            'deliveryLicenses', 'deliveryRemoteServices',
+            'deliveryCarrierUnlocks', 'deliveryToolsAndGuides'
           ])
         );
 
@@ -314,6 +344,42 @@ service cloud.firestore {
         );
 
       allow delete: if isVerifiedUser() && isValidId(mediaId) && isAdmin();
+    }
+
+    // Collection: /customer_reviews/{reviewId}
+    match /customer_reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().isPublic == true || (isVerifiedUser() && existing().ownerId == request.auth.uid) || isAdmin());
+      allow list: if existing().isPublic == true;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(reviewId) &&
+        isValidCustomerReview(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().isSample == false || isAdmin());
+
+      allow update: if isVerifiedUser() &&
+        isValidId(reviewId) &&
+        isValidCustomerReview(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().orderReference == existing().orderReference &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action 1: Owner edits rating, comment, or authorName on their own non-sample review
+          (existing().ownerId == request.auth.uid &&
+            incoming().isSample == existing().isSample &&
+            incoming().isPublic == existing().isPublic &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'rating', 'comment', 'updatedAt'])) ||
+          // Action 2: Admin edits or moderates any review
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'itemTitle', 'authorName', 'rating', 'comment', 'isSample', 'isPublic', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(reviewId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
   }
 }

@@ -36,7 +36,7 @@ export interface ServiceOrderRecord {
 
 export interface FirestoreUserOrder {
   id: string;
-  source: 'service_orders' | 'service_requests';
+  source: 'service_orders' | 'service_requests' | 'server_orders';
   ownerId: string;
   reference: string;
   itemId: string;
