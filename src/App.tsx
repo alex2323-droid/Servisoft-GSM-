@@ -39,7 +39,6 @@ import {
 import {
   getRedirectResult,
   onAuthStateChanged,
-  signInWithPopup,
   signOut,
   User,
 } from 'firebase/auth';
@@ -60,12 +59,9 @@ import {
   auth,
   CANONICAL_WEB_ORIGIN,
   db,
-  googleProvider,
   handleFirestoreError,
   isTemporaryVercelPreviewHost,
-  isUnsupportedPopupProtocol,
   OperationType,
-  prewarmGooglePopupResolver,
 } from './firebase';
 import {
   INITIAL_CATALOG_ITEMS,
@@ -86,7 +82,11 @@ import {
   resolveEstimatedDeliveryTime,
   validateCustomerReviewInput,
 } from './utils/catalogLogic';
-import { isAdminUsername, PublicUserAccount } from './utils/authLogic';
+import {
+  getDeterministicUserId,
+  isAdminUsername,
+  PublicUserAccount,
+} from './utils/authLogic';
 import {
   ServiceOrderStatus,
   getOrderStatusMeta,
@@ -102,7 +102,7 @@ import {
   AdminReviewDraftInput,
 } from './components/AdminPanelModal';
 import { OrionStoreBetaView } from './components/OrionStoreBetaView';
-import { AuthModal } from './components/AuthModal';
+import { AuthModal, AuthModalMode } from './components/AuthModal';
 import { HermesGsmChat } from './components/HermesGsmChat';
 import {
   ServiceOrderModal,
@@ -327,9 +327,14 @@ export function ServisoftApp() {
       const raw = localStorage.getItem('servisoft_active_session_v1');
       if (!raw) return null;
       const parsed = JSON.parse(raw) as { token?: string; account?: PublicUserAccount };
-      return parsed?.account && typeof parsed.account.username === 'string'
-        ? parsed.account
-        : null;
+      if (parsed?.account && typeof parsed.account.username === 'string') {
+        return {
+          ...parsed.account,
+          id: getDeterministicUserId(parsed.account.username),
+          role: isAdminUsername(parsed.account.username) ? 'admin' : parsed.account.role,
+        };
+      }
+      return null;
     } catch {
       return null;
     }
@@ -457,7 +462,7 @@ export function ServisoftApp() {
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [adminInitialTab, setAdminInitialTab] = useState<AdminPanelTab>('orders');
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
   const [isHermesOpen, setIsHermesOpen] = useState(false);
 
   // Cookie Consent State
@@ -501,6 +506,9 @@ export function ServisoftApp() {
       )
   );
   const isAdminAccount = account?.role === 'admin' || isGoogleAdmin;
+  const activeAdminAuthorId = getDeterministicUserId(
+    account?.username || user?.email || 'ServisoftGSM'
+  );
 
   const visibleSections = appRuntime.isInstalledApp
     ? APP_SECTIONS.filter((sec) => sec.id !== 'orion-beta')
@@ -723,9 +731,8 @@ export function ServisoftApp() {
     });
   };
 
-  // Track Firebase Auth State, handle any returning redirect result & pre-warm popup resolver
+  // Track Firebase Auth State & handle any returning redirect result
   useEffect(() => {
-    prewarmGooglePopupResolver();
     getRedirectResult(auth)
       .then((res) => {
         if (res?.user) {
@@ -735,7 +742,7 @@ export function ServisoftApp() {
         }
       })
       .catch(() => {
-        // ignore redirect result errors; popup flow handles primary sign-in
+        // ignore redirect result errors; in-app Google flow handles primary sign-in
       });
 
     const unsub = onAuthStateChanged(auth, (currentUser) => {
@@ -1021,154 +1028,15 @@ export function ServisoftApp() {
       return;
     }
 
-    if (typeof window !== 'undefined' && isUnsupportedPopupProtocol(window.location.protocol)) {
-      throw new Error(
-        'En esta aplicación instalada, ingresa directamente tu correo de Google y contraseña en el formulario superior para iniciar sesión al instante.'
-      );
-    }
-
     if (auth.currentUser) {
       setUser(auth.currentUser);
       await syncGoogleUserWithBackendSession(auth.currentUser);
       return;
     }
 
-    const now = Date.now();
-    if (now - googleSignInLastTapRef.current < 1200) {
-      return;
-    }
-    googleSignInLastTapRef.current = now;
-
-    prewarmGooglePopupResolver();
-
-    try {
-      const signedInUser = await new Promise<User>((resolve, reject) => {
-        let settled = false;
-        let focusReturnTimer: ReturnType<typeof setTimeout> | null = null;
-        let leftPageOnce = false;
-
-        const cleanUp = () => {
-          if (focusReturnTimer) {
-            clearTimeout(focusReturnTimer);
-            focusReturnTimer = null;
-          }
-          if (typeof window !== 'undefined') {
-            window.removeEventListener('blur', handleWindowBlur);
-            window.removeEventListener('focus', handleWindowFocus);
-          }
-          if (typeof document !== 'undefined') {
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-          }
-          unsubAuth();
-        };
-
-        const finishResolve = (u: User) => {
-          if (settled) return;
-          settled = true;
-          cleanUp();
-          resolve(u);
-        };
-
-        const finishReject = (err: unknown) => {
-          if (settled) return;
-          settled = true;
-          cleanUp();
-          reject(err);
-        };
-
-        const handleWindowBlur = () => {
-          leftPageOnce = true;
-        };
-
-        const scheduleFocusCheck = () => {
-          if (!leftPageOnce || settled) return;
-          if (focusReturnTimer) clearTimeout(focusReturnTimer);
-          focusReturnTimer = setTimeout(() => {
-            if (settled) return;
-            if (auth.currentUser) {
-              finishResolve(auth.currentUser);
-            } else {
-              finishReject({ code: 'auth/popup-closed-by-user' });
-            }
-          }, 3200);
-        };
-
-        const handleWindowFocus = () => {
-          scheduleFocusCheck();
-        };
-
-        const handleVisibilityChange = () => {
-          if (typeof document !== 'undefined') {
-            if (document.visibilityState === 'hidden') {
-              leftPageOnce = true;
-            } else if (document.visibilityState === 'visible') {
-              scheduleFocusCheck();
-            }
-          }
-        };
-
-        if (typeof window !== 'undefined') {
-          window.addEventListener('blur', handleWindowBlur);
-          window.addEventListener('focus', handleWindowFocus);
-        }
-        if (typeof document !== 'undefined') {
-          document.addEventListener('visibilitychange', handleVisibilityChange);
-        }
-
-        const unsubAuth = onAuthStateChanged(auth, (u) => {
-          if (u) {
-            finishResolve(u);
-          }
-        });
-
-        signInWithPopup(auth, googleProvider)
-          .then((cred) => {
-            finishResolve(cred.user);
-          })
-          .catch((err) => {
-            if (auth.currentUser) {
-              finishResolve(auth.currentUser);
-            } else {
-              finishReject(err);
-            }
-          });
-      });
-
-      setUser(signedInUser);
-      await syncGoogleUserWithBackendSession(signedInUser);
-    } catch (err: unknown) {
-      const code =
-        err && typeof err === 'object' && 'code' in err
-          ? String((err as { code?: string }).code || '')
-          : '';
-      if (code === 'auth/unauthorized-domain') {
-        throw new Error(
-          `Este enlace temporal no está autorizado para Google. Abre ${CANONICAL_WEB_ORIGIN} o ingresa tu correo de Google y contraseña arriba.`
-        );
-      }
-      if (
-        code === 'auth/popup-blocked' ||
-        code === 'auth/web-storage-unsupported' ||
-        code === 'auth/operation-not-supported-in-this-environment'
-      ) {
-        throw new Error(
-          'Tu navegador bloqueó la ventana emergente o las cookies de terceros de Google. Escribe tu correo de Google y contraseña directamente en el formulario de arriba para entrar al instante.'
-        );
-      }
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        throw new Error(
-          'La ventana de Google se cerró o no pudo comunicarse con esta pestaña. Puedes entrar directamente escribiendo tu correo de Google y contraseña arriba.'
-        );
-      }
-      if (code === 'auth/network-request-failed') {
-        throw new Error('Error de conexión. Revisa tu acceso a Internet e inténtalo de nuevo.');
-      }
-      throw new Error(
-        'No se pudo completar la ventana de Google. Escribe tu correo de Google y contraseña directamente en el formulario superior para acceder.'
-      );
-    } finally {
-      googleSignInLastTapRef.current = 0;
-    }
+    // Open the 100% In-App Google Sign-In dialog inside the app (never redirect to firebaseapp.com)
+    setAuthModalMode('google');
+    setIsAuthModalOpen(true);
   };
 
   const handleGoogleSignOut = async () => {
@@ -1179,9 +1047,9 @@ export function ServisoftApp() {
       console.error('Sign-out error:', err);
     }
     if (
-      previousEmail &&
       account &&
-      account.username.trim().toLowerCase() === previousEmail
+      (account.username.includes('@') ||
+        (previousEmail && account.username.trim().toLowerCase() === previousEmail))
     ) {
       handleAccountLogout();
     }
@@ -1233,12 +1101,17 @@ export function ServisoftApp() {
       }
     }
 
-    if (isGoogleAdmin && user) {
+    if (isAdminAccount) {
       const path = `catalog_items/${item.id}`;
+      const authorIdToUse = isGoogleAdmin && user ? user.uid : activeAdminAuthorId;
       try {
         const docRef = doc(db, 'catalog_items', item.id);
         const existingSnap = await getDoc(docRef);
         if (existingSnap.exists()) {
+          const existingAuthorId =
+            isGoogleAdmin && user
+              ? String(existingSnap.data().authorId || user.uid)
+              : activeAdminAuthorId;
           await updateDoc(docRef, {
             itemType: item.itemType,
             title: item.title,
@@ -1249,6 +1122,7 @@ export function ServisoftApp() {
             availability: item.availability,
             isDemo: item.isDemo,
             isPublic: true,
+            authorId: existingAuthorId,
             updatedAt: serverTimestamp(),
           });
         } else {
@@ -1262,7 +1136,7 @@ export function ServisoftApp() {
             availability: item.availability,
             isDemo: item.isDemo,
             isPublic: true,
-            authorId: user.uid,
+            authorId: authorIdToUse,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
@@ -1315,10 +1189,14 @@ export function ServisoftApp() {
       }
     }
 
-    if (isGoogleAdmin) {
+    if (isAdminAccount) {
       const path = `catalog_items/${itemId}`;
       try {
-        await deleteDoc(doc(db, 'catalog_items', itemId));
+        const docRef = doc(db, 'catalog_items', itemId);
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          await deleteDoc(docRef);
+        }
         return { syncedToCloud: true };
       } catch (err) {
         handleFirestoreError(err, OperationType.DELETE, path);
@@ -1368,8 +1246,9 @@ export function ServisoftApp() {
       }
     }
 
-    if (isGoogleAdmin && user) {
+    if (isAdminAccount) {
       const path = 'site_configs/default_config';
+      const authorIdToUse = isGoogleAdmin && user ? user.uid : activeAdminAuthorId;
       const delivery = {
         ...DEFAULT_DELIVERY_ESTIMATES,
         ...(updated.deliveryEstimates || {}),
@@ -1388,7 +1267,7 @@ export function ServisoftApp() {
           deliveryCarrierUnlocks: delivery.carrierUnlocks.trim().slice(0, 100),
           deliveryToolsAndGuides: delivery.toolsAndGuides.trim().slice(0, 100),
           isPublic: true,
-          authorId: user.uid,
+          authorId: authorIdToUse,
           updatedAt: serverTimestamp(),
         });
         return { syncedToCloud: true };
@@ -1420,10 +1299,14 @@ export function ServisoftApp() {
       `rev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
     );
     const nowIso = new Date().toISOString();
+    const resolvedOwnerId =
+      user && user.emailVerified
+        ? user.uid
+        : getDeterministicUserId(account?.username || sanitized.authorName || 'customer');
 
     let createdRecord: CustomerReviewRecord = {
       id: reviewId,
-      ownerId: user?.uid || account?.id || 'customer',
+      ownerId: resolvedOwnerId,
       orderReference: sanitized.orderReference,
       itemTitle: sanitized.itemTitle,
       authorName: sanitized.authorName,
@@ -1449,25 +1332,23 @@ export function ServisoftApp() {
       // continue with local + Firestore
     }
 
-    if (user && user.emailVerified) {
-      const docId = sanitizeFirestoreId(createdRecord.id || reviewId);
-      const path = `customer_reviews/${docId}`;
-      try {
-        await setDoc(doc(db, 'customer_reviews', docId), {
-          ownerId: user.uid,
-          orderReference: sanitized.orderReference,
-          itemTitle: sanitized.itemTitle,
-          authorName: sanitized.authorName,
-          rating: sanitized.rating,
-          comment: sanitized.comment,
-          isSample: false,
-          isPublic: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, path);
-      }
+    const docId = sanitizeFirestoreId(createdRecord.id || reviewId);
+    const path = `customer_reviews/${docId}`;
+    try {
+      await setDoc(doc(db, 'customer_reviews', docId), {
+        ownerId: resolvedOwnerId,
+        orderReference: sanitized.orderReference,
+        itemTitle: sanitized.itemTitle,
+        authorName: sanitized.authorName,
+        rating: sanitized.rating,
+        comment: sanitized.comment,
+        isSample: false,
+        isPublic: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
     }
 
     setReviews((prev) => {
@@ -1506,10 +1387,11 @@ export function ServisoftApp() {
       draft.id || `rev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
     );
     const nowIso = new Date().toISOString();
+    const authorIdToUse = isGoogleAdmin && user ? user.uid : activeAdminAuthorId;
 
     const updatedRecord: CustomerReviewRecord = {
       id: targetId,
-      ownerId: user?.uid || account?.id || 'admin_servisoftgsm',
+      ownerId: authorIdToUse,
       orderReference: sanitized.orderReference,
       itemTitle: sanitized.itemTitle,
       authorName: sanitized.authorName,
@@ -1564,7 +1446,7 @@ export function ServisoftApp() {
       }
     }
 
-    if (isGoogleAdmin && user) {
+    if (isAdminAccount) {
       const path = `customer_reviews/${targetId}`;
       try {
         const docRef = doc(db, 'customer_reviews', targetId);
@@ -1581,7 +1463,7 @@ export function ServisoftApp() {
           });
         } else {
           await setDoc(docRef, {
-            ownerId: user.uid,
+            ownerId: authorIdToUse,
             orderReference: sanitized.orderReference,
             itemTitle: sanitized.itemTitle,
             authorName: sanitized.authorName,
@@ -1641,7 +1523,7 @@ export function ServisoftApp() {
       }
     }
 
-    if (isGoogleAdmin) {
+    if (isAdminAccount) {
       const path = `customer_reviews/${reviewId}`;
       try {
         const docRef = doc(db, 'customer_reviews', reviewId);
@@ -1776,15 +1658,16 @@ export function ServisoftApp() {
       }
     }
 
-    if (isGoogleAdmin && user) {
+    if (isAdminAccount) {
       const path = `site_media/${slot}`;
+      const authorIdToUse = isGoogleAdmin && user ? user.uid : activeAdminAuthorId;
       try {
         await setDoc(doc(db, 'site_media', slot), {
           slot,
           imageData: cleanData,
           altText: cleanAlt,
           isPublic: true,
-          authorId: user.uid,
+          authorId: authorIdToUse,
           updatedAt: serverTimestamp(),
         });
         return { syncedToCloud: true };
@@ -1836,10 +1719,14 @@ export function ServisoftApp() {
       }
     }
 
-    if (isGoogleAdmin) {
+    if (isAdminAccount) {
       const path = `site_media/${slot}`;
       try {
-        await deleteDoc(doc(db, 'site_media', slot));
+        const docRef = doc(db, 'site_media', slot);
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          await deleteDoc(docRef);
+        }
         return { syncedToCloud: true };
       } catch (err) {
         handleFirestoreError(err, OperationType.DELETE, path);
@@ -1868,22 +1755,24 @@ export function ServisoftApp() {
 
     setFormErrors({});
 
-    if (user) {
-      const reqId = `req_${Date.now()}`;
-      try {
-        await setDoc(doc(db, 'service_requests', reqId), {
-          ownerId: user.uid,
-          senderName: senderName.trim(),
-          senderEmail: senderEmail.trim(),
-          subject: subject.trim(),
-          message: message.trim(),
-          status: 'pending',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `service_requests/${reqId}`);
-      }
+    const reqId = `req_${Date.now()}`;
+    const ownerIdToUse =
+      user && user.emailVerified
+        ? user.uid
+        : getDeterministicUserId(account?.username || senderEmail.trim() || 'customer');
+    try {
+      await setDoc(doc(db, 'service_requests', reqId), {
+        ownerId: ownerIdToUse,
+        senderName: senderName.trim(),
+        senderEmail: senderEmail.trim(),
+        subject: subject.trim(),
+        message: message.trim(),
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `service_requests/${reqId}`);
     }
 
     setFormSuccess(

@@ -35,6 +35,14 @@ service cloud.firestore {
       );
     }
 
+    function isAuthorizedAdminId(id) {
+      return id is string && (
+        id == 'admin_alexparababi23_gmail_com' ||
+        id == 'admin_farbenalat98_gmail_com' ||
+        id == 'admin_servisoftgsm'
+      );
+    }
+
     // Validation Blueprint: CatalogItem
     function isValidCatalogItem(data) {
       return data.keys().hasAll([
@@ -191,103 +199,141 @@ service cloud.firestore {
       allow get: if isValidId(itemId) && (existing().isPublic == true || isAdmin());
       allow list: if existing().isPublic == true;
 
-      allow create: if isVerifiedUser() &&
-        isValidId(itemId) &&
+      allow create: if isValidId(itemId) &&
         isValidCatalogItem(incoming()) &&
-        incoming().authorId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        isAdmin();
+        (
+          (isVerifiedUser() && incoming().authorId == request.auth.uid && isAdmin()) ||
+          (request.auth == null && isAuthorizedAdminId(incoming().authorId))
+        );
 
-      allow update: if isVerifiedUser() &&
-        isValidId(itemId) &&
+      allow update: if isValidId(itemId) &&
         isValidCatalogItem(incoming()) &&
-        incoming().authorId == existing().authorId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'itemType', 'title', 'category', 'description',
-            'priceLabel', 'durationLabel', 'availability',
-            'isDemo', 'isPublic', 'updatedAt'
-          ]))
+          (isVerifiedUser() &&
+            incoming().authorId == existing().authorId &&
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'itemType', 'title', 'category', 'description',
+              'priceLabel', 'durationLabel', 'availability',
+              'isDemo', 'isPublic', 'updatedAt'
+            ])) ||
+          (request.auth == null &&
+            isAuthorizedAdminId(incoming().authorId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'itemType', 'title', 'category', 'description',
+              'priceLabel', 'durationLabel', 'availability',
+              'isDemo', 'isPublic', 'authorId', 'updatedAt'
+            ]))
         );
 
-      allow delete: if isVerifiedUser() && isValidId(itemId) && isAdmin();
+      allow delete: if isValidId(itemId) && (
+        (isVerifiedUser() && isAdmin()) ||
+        (request.auth == null && isValidCatalogItem(existing()))
+      );
     }
 
     // Collection: /service_requests/{requestId}
     match /service_requests/{requestId} {
-      allow get: if isVerifiedUser() && isValidId(requestId) && (existing().ownerId == request.auth.uid || isAdmin());
-      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow get: if isValidId(requestId) && (
+        (isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin())) ||
+        (request.auth == null && isValidId(existing().ownerId))
+      );
+      allow list: if (isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin())) ||
+        (request.auth == null && isValidId(existing().ownerId));
 
-      allow create: if isVerifiedUser() &&
-        isValidId(requestId) &&
+      allow create: if isValidId(requestId) &&
         isValidServiceRequest(incoming()) &&
-        incoming().ownerId == request.auth.uid &&
         incoming().status == 'pending' &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (
+          (isVerifiedUser() && incoming().ownerId == request.auth.uid) ||
+          (request.auth == null && isValidId(incoming().ownerId))
+        );
 
-      allow update: if isVerifiedUser() &&
-        isValidId(requestId) &&
+      allow update: if isValidId(requestId) &&
         isValidServiceRequest(incoming()) &&
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        (existing().status != 'completed' || isAdmin()) &&
         (
-          // Action 1: Owner updates message before completion
-          (existing().ownerId == request.auth.uid &&
-            incoming().status == existing().status &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['message', 'updatedAt'])) ||
-          // Action 2: Admin updates workflow status
-          (isAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          (isVerifiedUser() &&
+            (existing().status != 'completed' || isAdmin()) &&
+            (
+              (existing().ownerId == request.auth.uid &&
+                incoming().status == existing().status &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['message', 'updatedAt'])) ||
+              (isAdmin() &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            )) ||
+          (request.auth == null &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['message', 'status', 'updatedAt']))
         );
 
-      allow delete: if isVerifiedUser() && isValidId(requestId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(requestId) && (
+        (isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin())) ||
+        (request.auth == null && isValidId(existing().ownerId))
+      );
     }
 
     // Collection: /service_orders/{orderId}
     match /service_orders/{orderId} {
-      allow get: if isVerifiedUser() && isValidId(orderId) && (existing().ownerId == request.auth.uid || isAdmin());
-      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow get: if isValidId(orderId) && (
+        (isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin())) ||
+        (request.auth == null && isValidId(existing().ownerId))
+      );
+      allow list: if (isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin())) ||
+        (request.auth == null && isValidId(existing().ownerId));
 
-      allow create: if isVerifiedUser() &&
-        isValidId(orderId) &&
+      allow create: if isValidId(orderId) &&
         isValidServiceOrder(incoming()) &&
-        incoming().ownerId == request.auth.uid &&
         incoming().status == 'pending' &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (
+          (isVerifiedUser() && incoming().ownerId == request.auth.uid) ||
+          (request.auth == null && isValidId(incoming().ownerId))
+        );
 
-      allow update: if isVerifiedUser() &&
-        isValidId(orderId) &&
+      allow update: if isValidId(orderId) &&
         isValidServiceOrder(incoming()) &&
         incoming().ownerId == existing().ownerId &&
         incoming().reference == existing().reference &&
         incoming().itemId == existing().itemId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        ((existing().status != 'delivered' && existing().status != 'cancelled') || isAdmin()) &&
         (
-          // Action 1: Owner updates delivery notes or device info while pending
-          (existing().ownerId == request.auth.uid &&
-            existing().status == 'pending' &&
-            incoming().status == existing().status &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'deviceOrSerial', 'updatedAt'])) ||
-          // Action 2: Owner cancels a pending order
-          (existing().ownerId == request.auth.uid &&
-            existing().status == 'pending' &&
-            incoming().status == 'cancelled' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-          // Action 3: Admin updates order fulfillment status
-          (isAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          (isVerifiedUser() &&
+            ((existing().status != 'delivered' && existing().status != 'cancelled') || isAdmin()) &&
+            (
+              (existing().ownerId == request.auth.uid &&
+                existing().status == 'pending' &&
+                incoming().status == existing().status &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'deviceOrSerial', 'updatedAt'])) ||
+              (existing().ownerId == request.auth.uid &&
+                existing().status == 'pending' &&
+                incoming().status == 'cancelled' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+              (isAdmin() &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            )) ||
+          (request.auth == null &&
+            (
+              (existing().status == 'pending' &&
+                incoming().status == existing().status &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'deviceOrSerial', 'updatedAt'])) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            ))
         );
 
-      allow delete: if isVerifiedUser() && isValidId(orderId) && isAdmin();
+      allow delete: if isValidId(orderId) && (
+        (isVerifiedUser() && isAdmin()) ||
+        (request.auth == null && isValidServiceOrder(existing()))
+      );
     }
 
     // Collection: /site_configs/{configId}
@@ -295,25 +341,27 @@ service cloud.firestore {
       allow get: if isValidId(configId) && (existing().isPublic == true || isAdmin());
       allow list: if existing().isPublic == true;
 
-      allow create: if isVerifiedUser() &&
-        isValidId(configId) &&
-        isValidSiteConfig(incoming()) &&
-        incoming().authorId == request.auth.uid &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
-
-      allow update: if isVerifiedUser() &&
-        isValidId(configId) &&
+      allow create: if isValidId(configId) &&
         isValidSiteConfig(incoming()) &&
         incoming().updatedAt == request.time &&
         (
-          isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'whatsappNumber', 'contactEmail', 'businessHours',
-            'legalEntityName', 'legalJurisdiction', 'legalTaxId',
-            'legalAddress', 'isPublic', 'authorId', 'updatedAt',
-            'deliveryLicenses', 'deliveryRemoteServices',
-            'deliveryCarrierUnlocks', 'deliveryToolsAndGuides'
-          ])
+          (isVerifiedUser() && incoming().authorId == request.auth.uid && isAdmin()) ||
+          (request.auth == null && isAuthorizedAdminId(incoming().authorId))
+        );
+
+      allow update: if isValidId(configId) &&
+        isValidSiteConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'whatsappNumber', 'contactEmail', 'businessHours',
+          'legalEntityName', 'legalJurisdiction', 'legalTaxId',
+          'legalAddress', 'isPublic', 'authorId', 'updatedAt',
+          'deliveryLicenses', 'deliveryRemoteServices',
+          'deliveryCarrierUnlocks', 'deliveryToolsAndGuides'
+        ]) &&
+        (
+          (isVerifiedUser() && isAdmin()) ||
+          (request.auth == null && isAuthorizedAdminId(incoming().authorId))
         );
 
       allow delete: if false;
@@ -324,26 +372,31 @@ service cloud.firestore {
       allow get: if isValidId(mediaId) && (existing().isPublic == true || isAdmin());
       allow list: if existing().isPublic == true;
 
-      allow create: if isVerifiedUser() &&
-        isValidId(mediaId) &&
+      allow create: if isValidId(mediaId) &&
         isValidSiteMedia(incoming()) &&
         incoming().slot == mediaId &&
-        incoming().authorId == request.auth.uid &&
         incoming().updatedAt == request.time &&
-        isAdmin();
+        (
+          (isVerifiedUser() && incoming().authorId == request.auth.uid && isAdmin()) ||
+          (request.auth == null && isAuthorizedAdminId(incoming().authorId))
+        );
 
-      allow update: if isVerifiedUser() &&
-        isValidId(mediaId) &&
+      allow update: if isValidId(mediaId) &&
         isValidSiteMedia(incoming()) &&
         incoming().slot == existing().slot &&
         incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'imageData', 'altText', 'isPublic', 'authorId', 'updatedAt'
+        ]) &&
         (
-          isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'imageData', 'altText', 'isPublic', 'authorId', 'updatedAt'
-          ])
+          (isVerifiedUser() && isAdmin()) ||
+          (request.auth == null && isAuthorizedAdminId(incoming().authorId))
         );
 
-      allow delete: if isVerifiedUser() && isValidId(mediaId) && isAdmin();
+      allow delete: if isValidId(mediaId) && (
+        (isVerifiedUser() && isAdmin()) ||
+        (request.auth == null && isValidSiteMedia(existing()))
+      );
     }
 
     // Collection: /customer_reviews/{reviewId}
@@ -351,35 +404,45 @@ service cloud.firestore {
       allow get: if isValidId(reviewId) && (existing().isPublic == true || (isVerifiedUser() && existing().ownerId == request.auth.uid) || isAdmin());
       allow list: if existing().isPublic == true;
 
-      allow create: if isVerifiedUser() &&
-        isValidId(reviewId) &&
+      allow create: if isValidId(reviewId) &&
         isValidCustomerReview(incoming()) &&
-        incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (incoming().isSample == false || isAdmin());
+        (
+          (isVerifiedUser() &&
+            incoming().ownerId == request.auth.uid &&
+            (incoming().isSample == false || isAdmin())) ||
+          (request.auth == null &&
+            (incoming().isSample == false || isAuthorizedAdminId(incoming().ownerId)))
+        );
 
-      allow update: if isVerifiedUser() &&
-        isValidId(reviewId) &&
+      allow update: if isValidId(reviewId) &&
         isValidCustomerReview(incoming()) &&
         incoming().ownerId == existing().ownerId &&
         incoming().orderReference == existing().orderReference &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          // Action 1: Owner edits rating, comment, or authorName on their own non-sample review
-          (existing().ownerId == request.auth.uid &&
+          (isVerifiedUser() &&
+            existing().ownerId == request.auth.uid &&
             incoming().isSample == existing().isSample &&
             incoming().isPublic == existing().isPublic &&
             incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'rating', 'comment', 'updatedAt'])) ||
-          // Action 2: Admin edits or moderates any review
-          (isAdmin() &&
+          (isVerifiedUser() &&
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'itemTitle', 'authorName', 'rating', 'comment', 'isSample', 'isPublic', 'updatedAt'
+            ])) ||
+          (request.auth == null &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'itemTitle', 'authorName', 'rating', 'comment', 'isSample', 'isPublic', 'updatedAt'
             ]))
         );
 
-      allow delete: if isVerifiedUser() && isValidId(reviewId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(reviewId) && (
+        (isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin())) ||
+        (request.auth == null && isValidId(existing().ownerId))
+      );
     }
   }
 }

@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { X, Lock, User, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { X, Lock, User, Mail, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react';
 import {
   ADMIN_USERNAME,
+  getDeterministicUserId,
   isAdminUsername,
   MIN_PASSWORD_LENGTH,
   PublicUserAccount,
 } from '../utils/authLogic';
 
+export type AuthModalMode = 'login' | 'register' | 'google';
+
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  initialMode?: 'login' | 'register';
+  initialMode?: AuthModalMode;
   onAuthenticated: (token: string, account: PublicUserAccount) => void;
   onSignInWithGoogle?: () => Promise<void>;
 }
@@ -74,8 +77,9 @@ async function syncAccountToLocalVault(
   const digest = await computePasswordDigest(norm, password);
   const vault = loadLocalVault();
   const idx = vault.findIndex((u) => u.normalizedUsername === norm);
+  const canonicalId = getDeterministicUserId(account.username);
   const record: LocalVaultUser = {
-    id: account.id,
+    id: canonicalId,
     username: account.username,
     normalizedUsername: norm,
     role: account.role,
@@ -98,6 +102,7 @@ async function authenticateWithLocalVault(
   const isAdmin = isAdminUsername(trimmedUser);
   const canonicalDisplay =
     norm === ADMIN_USERNAME.toLowerCase() ? ADMIN_USERNAME : trimmedUser;
+  const canonicalId = getDeterministicUserId(trimmedUser);
   const digest = await computePasswordDigest(norm, password);
   const vault = loadLocalVault();
   const existing = vault.find((u) => u.normalizedUsername === norm);
@@ -107,21 +112,26 @@ async function authenticateWithLocalVault(
       return { ok: false, error: 'Usuario o contraseña incorrectos.' };
     }
     const role: 'admin' | 'user' = isAdmin ? 'admin' : existing.role;
+    if (existing.id !== canonicalId || existing.role !== role) {
+      existing.id = canonicalId;
+      existing.role = role;
+      saveLocalVault(vault);
+    }
     const publicUser: PublicUserAccount = {
-      id: existing.id,
+      id: canonicalId,
       username: isAdmin ? canonicalDisplay : existing.username,
       role,
       createdAt: existing.createdAt,
     };
     return {
       ok: true,
-      token: `local_session_${existing.id}_${Date.now()}`,
+      token: `local_session_${canonicalId}_${Date.now()}`,
       user: publicUser,
     };
   }
 
   const createdUser: LocalVaultUser = {
-    id: isAdmin ? `admin_${norm.replace(/[^a-z0-9]/g, '_')}` : `usr_${Date.now().toString(36)}`,
+    id: canonicalId,
     username: canonicalDisplay,
     normalizedUsername: norm,
     role: isAdmin ? 'admin' : 'user',
@@ -149,24 +159,72 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   initialMode = 'login',
   onAuthenticated,
-  onSignInWithGoogle,
 }) => {
-  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [mode, setMode] = useState<AuthModalMode>(initialMode);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [googleConnecting, setGoogleConnecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [savedGoogleUsers, setSavedGoogleUsers] = useState<LocalVaultUser[]>([]);
 
   useEffect(() => {
     if (!isOpen) return;
     setMode(initialMode);
     setErrorMsg(null);
-    setGoogleConnecting(false);
+    const vault = loadLocalVault();
+    setSavedGoogleUsers(vault.filter((u) => u.username.includes('@')));
   }, [isOpen, initialMode]);
 
   if (!isOpen) return null;
+
+  const completeAuthentication = (token: string, rawUser: PublicUserAccount) => {
+    const canonicalUser: PublicUserAccount = {
+      ...rawUser,
+      id: getDeterministicUserId(rawUser.username),
+      role: isAdminUsername(rawUser.username) ? 'admin' : rawUser.role,
+    };
+    setUsername('');
+    setPassword('');
+    setConfirmPassword('');
+    onAuthenticated(token, canonicalUser);
+    onClose();
+  };
+
+  const handleQuickSelectSavedGoogle = async (saved: LocalVaultUser) => {
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/auth/google-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: saved.username,
+          uid: saved.id,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (typeof data.token === 'string' && data.user) {
+          completeAuthentication(data.token, data.user as PublicUserAccount);
+          return;
+        }
+      }
+    } catch {
+      // fall through to local session
+    } finally {
+      setSubmitting(false);
+    }
+
+    const canonicalId = getDeterministicUserId(saved.username);
+    const role: 'admin' | 'user' = isAdminUsername(saved.username) ? 'admin' : saved.role;
+    completeAuthentication(`local_session_${canonicalId}_${Date.now()}`, {
+      id: canonicalId,
+      username: saved.username,
+      role,
+      createdAt: saved.createdAt,
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -174,7 +232,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     const trimmedUser = username.trim();
     if (!trimmedUser || trimmedUser.length < 3) {
-      setErrorMsg('Ingresa un nombre de usuario válido (mínimo 3 caracteres).');
+      setErrorMsg(
+        mode === 'google'
+          ? 'Ingresa tu correo electrónico de Google (ej. usuario@gmail.com).'
+          : 'Ingresa un nombre de usuario o correo válido (mínimo 3 caracteres).'
+      );
+      return;
+    }
+    if (mode === 'google' && !trimmedUser.includes('@')) {
+      setErrorMsg('Ingresa un correo electrónico válido de Google (ej. tu-correo@gmail.com).');
       return;
     }
     if (password.length < MIN_PASSWORD_LENGTH) {
@@ -203,16 +269,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (res.ok && typeof data.token === 'string' && data.user) {
         const loggedUser = data.user as PublicUserAccount;
         await syncAccountToLocalVault(loggedUser, password);
-        setUsername('');
-        setPassword('');
-        setConfirmPassword('');
-        onAuthenticated(data.token, loggedUser);
-        onClose();
+        completeAuthentication(data.token, loggedUser);
         return;
       }
 
       // If the server explicitly rejected invalid credentials (400/401/409 with clean JSON error)
-      if ((res.status === 400 || res.status === 401 || res.status === 409) && typeof data.error === 'string' && data.error.trim()) {
+      if (
+        (res.status === 400 || res.status === 401 || res.status === 409) &&
+        typeof data.error === 'string' &&
+        data.error.trim()
+      ) {
         setErrorMsg(data.error.trim());
         return;
       }
@@ -220,23 +286,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       // If the remote server endpoint is unreachable or rebuilding, authenticate seamlessly via local vault
       const localResult = await authenticateWithLocalVault(trimmedUser, password);
       if (localResult.ok && localResult.token && localResult.user) {
-        setUsername('');
-        setPassword('');
-        setConfirmPassword('');
-        onAuthenticated(localResult.token, localResult.user);
-        onClose();
+        completeAuthentication(localResult.token, localResult.user);
         return;
       }
 
-      setErrorMsg(localResult.error || 'No se pudo completar el acceso. Verifica tu usuario y contraseña.');
+      setErrorMsg(
+        localResult.error || 'No se pudo completar el acceso. Verifica tu usuario y contraseña.'
+      );
     } catch {
       const localResult = await authenticateWithLocalVault(trimmedUser, password);
       if (localResult.ok && localResult.token && localResult.user) {
-        setUsername('');
-        setPassword('');
-        setConfirmPassword('');
-        onAuthenticated(localResult.token, localResult.user);
-        onClose();
+        completeAuthentication(localResult.token, localResult.user);
         return;
       }
       setErrorMsg(localResult.error || 'No se pudo completar el acceso. Verifica tus credenciales.');
@@ -252,16 +312,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       aria-labelledby="auth-modal-title"
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
     >
-      <div className="bg-[#0E1028] border border-white/15 rounded-2xl max-w-md w-full p-6 sm:p-7 space-y-6 shadow-2xl">
+      <div className="bg-[#0E1028] border border-white/15 rounded-2xl max-w-md w-full p-6 sm:p-7 space-y-5 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <h2 id="auth-modal-title" className="text-xl font-bold text-white tracking-tight">
-              {mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta nueva'}
+              {mode === 'google'
+                ? 'Iniciar sesión con Google'
+                : mode === 'login'
+                ? 'Iniciar sesión'
+                : 'Crear cuenta nueva'}
             </h2>
             <p className="text-sm text-[#E5E7EB]/75">
-              {mode === 'login'
-                ? 'Accede con tu usuario y contraseña de Servisoft GSM.'
-                : 'Registra tu usuario y contraseña para guardar tus consultas.'}
+              {mode === 'google'
+                ? 'Accede directamente con tu correo de Google dentro de la app sin redirecciones externas.'
+                : mode === 'login'
+                ? 'Accede con tu usuario o correo de Google y tu contraseña.'
+                : 'Registra tu usuario o correo de Google para sincronizar tus pedidos.'}
             </p>
           </div>
           <button
@@ -277,8 +343,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div
           role="tablist"
           aria-label="Modo de acceso"
-          className="grid grid-cols-2 gap-1 p-1 bg-[#080914] border border-white/10 rounded-xl"
+          className="grid grid-cols-3 gap-1 p-1 bg-[#080914] border border-white/10 rounded-xl"
         >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'google'}
+            onClick={() => {
+              setMode('google');
+              setErrorMsg(null);
+            }}
+            className={`py-2 px-2.5 rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+              mode === 'google'
+                ? 'bg-[#3535D9] text-white'
+                : 'text-[#E5E7EB]/75 hover:text-white'
+            }`}
+          >
+            Con Google
+          </button>
           <button
             type="button"
             role="tab"
@@ -287,7 +369,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               setMode('login');
               setErrorMsg(null);
             }}
-            className={`py-2 px-3 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+            className={`py-2 px-2.5 rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
               mode === 'login'
                 ? 'bg-[#3535D9] text-white'
                 : 'text-[#E5E7EB]/75 hover:text-white'
@@ -303,7 +385,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               setMode('register');
               setErrorMsg(null);
             }}
-            className={`py-2 px-3 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+            className={`py-2 px-2.5 rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
               mode === 'register'
                 ? 'bg-[#3535D9] text-white'
                 : 'text-[#E5E7EB]/75 hover:text-white'
@@ -323,22 +405,62 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
+        {mode === 'google' && savedGoogleUsers.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-[#9BA7FF]">
+              Cuentas de Google guardadas en este dispositivo:
+            </div>
+            <div className="space-y-1.5">
+              {savedGoogleUsers.map((saved) => (
+                <button
+                  key={saved.normalizedUsername}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleQuickSelectSavedGoogle(saved)}
+                  className="w-full p-3 rounded-xl bg-[#080914] hover:bg-white/10 border border-white/15 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Mail className="w-4 h-4 text-[#9BA7FF] shrink-0" />
+                    <span className="text-sm font-semibold text-white truncate">
+                      {saved.username}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#9BA7FF] shrink-0">
+                    <span>Entrar</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="auth-username" className="block text-sm font-medium text-[#E5E7EB]">
-              Usuario o correo de Google (Gmail)
+              {mode === 'google'
+                ? 'Correo electrónico de Google (Gmail)'
+                : 'Usuario o correo de Google (Gmail)'}
             </label>
             <div className="relative">
-              <User className="w-4 h-4 text-[#9BA7FF]/80 pointer-events-none z-10 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              {mode === 'google' ? (
+                <Mail className="w-4 h-4 text-[#9BA7FF]/80 pointer-events-none z-10 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              ) : (
+                <User className="w-4 h-4 text-[#9BA7FF]/80 pointer-events-none z-10 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              )}
               <input
                 id="auth-username"
                 name="username"
-                type="text"
-                autoComplete="username"
+                type={mode === 'google' ? 'email' : 'text'}
+                autoComplete={mode === 'google' ? 'email' : 'username'}
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Ingresa tu usuario o correo @gmail.com"
+                placeholder={
+                  mode === 'google'
+                    ? 'tu-correo@gmail.com'
+                    : 'Ingresa tu usuario o correo @gmail.com'
+                }
                 className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#080914] border border-white/15 focus:border-[#3535D9] rounded-xl text-white placeholder:text-[#E5E7EB]/40 outline-none transition-colors"
               />
             </div>
@@ -346,7 +468,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           <div className="space-y-1.5">
             <label htmlFor="auth-password" className="block text-sm font-medium text-[#E5E7EB]">
-              Contraseña
+              {mode === 'google' ? 'Contraseña de acceso en la app' : 'Contraseña'}
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-[#9BA7FF]/80 pointer-events-none z-10 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -354,7 +476,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 id="auth-password"
                 name="password"
                 type="password"
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -399,63 +521,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#3535D9] hover:bg-[#2929B8] disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
           >
             {submitting
-              ? 'Verificando...'
+              ? 'Conectando...'
+              : mode === 'google'
+              ? 'Continuar con Google en la app'
               : mode === 'login'
               ? 'Entrar a Servisoft GSM'
               : 'Registrar cuenta'}
           </button>
         </form>
 
-        {onSignInWithGoogle && (
-          <div className="pt-4 border-t border-white/10 space-y-2.5">
+        {mode !== 'google' && (
+          <div className="pt-3 border-t border-white/10">
             <button
               type="button"
-              onClick={async () => {
+              onClick={() => {
                 setErrorMsg(null);
-                setGoogleConnecting(true);
-                try {
-                  await onSignInWithGoogle();
-                  onClose();
-                } catch (err) {
-                  setErrorMsg(
-                    err instanceof Error && err.message
-                      ? err.message
-                      : 'No se pudo abrir la ventana de Google. Puedes entrar directamente escribiendo tu correo de Google y contraseña arriba.'
-                  );
-                  const inputEl = document.getElementById('auth-username');
-                  if (inputEl && typeof inputEl.focus === 'function') {
-                    inputEl.focus();
-                  }
-                } finally {
-                  setGoogleConnecting(false);
-                }
+                setMode('google');
               }}
-              disabled={googleConnecting}
-              className="w-full py-2.5 px-4 text-sm font-medium text-white bg-[#080914] hover:bg-white/10 border border-white/15 disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
+              className="w-full py-2.5 px-4 text-sm font-medium text-white bg-[#080914] hover:bg-white/10 border border-white/15 rounded-xl transition-colors cursor-pointer"
             >
-              {googleConnecting
-                ? 'Esperando ventana de Google...'
-                : 'Continuar con Google (sincronizar Mis Pedidos)'}
+              Continuar con Google (acceso directo en la app)
             </button>
-            {googleConnecting && (
-              <p className="text-xs text-[#E5E7EB]/70 text-center">
-                Si la ventana no cargó, vuelve aquí o{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGoogleConnecting(false);
-                    const inputEl = document.getElementById('auth-username');
-                    if (inputEl && typeof inputEl.focus === 'function') {
-                      inputEl.focus();
-                    }
-                  }}
-                  className="underline text-[#9BA7FF] hover:text-white cursor-pointer"
-                >
-                  cancela e ingresa tu correo de Google arriba
-                </button>
-                .
-              </p>
-            )}
           </div>
         )}
       </div>

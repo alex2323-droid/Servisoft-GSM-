@@ -24,6 +24,20 @@ function isAdminUsername(username) {
   }
   return ADMIN_EMAILS.includes(norm);
 }
+function getDeterministicUserId(username) {
+  const norm = normalizeUsername(username);
+  if (norm === "alexparababi23@gmail.com") {
+    return "admin_alexparababi23_gmail_com";
+  }
+  if (norm === "farbenalat98@gmail.com") {
+    return "admin_farbenalat98_gmail_com";
+  }
+  if (norm === normalizeUsername(ADMIN_USERNAME)) {
+    return "admin_servisoftgsm";
+  }
+  const clean = norm.replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+  return `usr_${clean.slice(0, 80) || "user"}`;
+}
 function validateUsername(username) {
   const trimmed = username.trim();
   if (!trimmed) {
@@ -1769,7 +1783,7 @@ function createApiApp(rootDir = process.cwd()) {
       return;
     }
     const newRecord = {
-      id: `usr_${crypto2.randomBytes(8).toString("hex")}`,
+      id: getDeterministicUserId(trimmedUsername),
       username: canonicalDisplay,
       normalizedUsername: normalized,
       role: isAdminAccount ? "admin" : "user",
@@ -1812,7 +1826,7 @@ function createApiApp(rootDir = process.cwd()) {
         return;
       }
       const adminUser = {
-        id: `admin_${normalized.replace(/[^a-z0-9]/g, "_")}`,
+        id: getDeterministicUserId(trimmedUsername),
         username: canonicalDisplay,
         role: "admin",
         createdAt: (/* @__PURE__ */ new Date()).toISOString()
@@ -1837,7 +1851,7 @@ function createApiApp(rootDir = process.cwd()) {
         }
       } else {
         match = {
-          id: `usr_${crypto2.randomBytes(8).toString("hex")}`,
+          id: getDeterministicUserId(trimmedUsername),
           username: canonicalDisplay,
           normalizedUsername: normalized,
           role: isAdminAccount ? "admin" : "user",
@@ -1853,13 +1867,18 @@ function createApiApp(rootDir = process.cwd()) {
       return;
     }
     const role = isAdminUsername(match.username) ? "admin" : "user";
+    const canonicalId = getDeterministicUserId(match.username);
+    if (match.id !== canonicalId) {
+      match.id = canonicalId;
+      saveUsersStore(users, match);
+    }
     const token = signSessionToken(
       { sub: match.id, username: match.username, role },
       SESSION_SECRET
     );
     res.json({
       token,
-      user: { ...toPublicUser(match), role }
+      user: { ...toPublicUser(match), id: match.id, role }
     });
   });
   app2.get("/api/auth/me", requireAuth, (req, res) => {
@@ -1890,7 +1909,7 @@ function createApiApp(rootDir = process.cwd()) {
         `google_oauth_${rawUid || crypto2.randomBytes(12).toString("hex")}`
       );
       match = {
-        id: isAdmin ? `admin_${normalized.replace(/[^a-z0-9]/g, "_")}` : rawUid && /^[a-zA-Z0-9_-]{4,64}$/.test(rawUid) ? `usr_g_${rawUid.slice(0, 32)}` : `usr_${crypto2.randomBytes(8).toString("hex")}`,
+        id: getDeterministicUserId(rawEmail),
         username: rawEmail,
         normalizedUsername: normalized,
         role: isAdmin ? "admin" : "user",
@@ -1900,9 +1919,13 @@ function createApiApp(rootDir = process.cwd()) {
       };
       users.push(match);
       saveUsersStore(users, match);
-    } else if (isAdmin && match.role !== "admin") {
-      match.role = "admin";
-      saveUsersStore(users, match);
+    } else {
+      const canonicalId = getDeterministicUserId(rawEmail);
+      if (match.id !== canonicalId || isAdmin && match.role !== "admin") {
+        match.id = canonicalId;
+        if (isAdmin) match.role = "admin";
+        saveUsersStore(users, match);
+      }
     }
     const role = isAdmin ? "admin" : match.role;
     const token = signSessionToken(
@@ -1913,6 +1936,7 @@ function createApiApp(rootDir = process.cwd()) {
       token,
       user: {
         ...toPublicUser(match),
+        id: match.id,
         role
       }
     });

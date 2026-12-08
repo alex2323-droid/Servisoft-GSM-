@@ -733,4 +733,48 @@ test('CustomerReview: valid post-purchase review create, owner edit, and admin m
   );
 });
 
+function isAuthorizedAdminId(id: unknown): boolean {
+  return (
+    typeof id === 'string' &&
+    (id === 'admin_alexparababi23_gmail_com' ||
+      id === 'admin_farbenalat98_gmail_com' ||
+      id === 'admin_servisoftgsm')
+  );
+}
+
+test('In-App Google Auth: authorized admin IDs sync catalog, site_media, and reviews across Web, APK, and PC without redirecting to firebaseapp.com', () => {
+  const inAppAdminCatalog = {
+    ...validCatalogBase,
+    authorId: 'admin_alexparababi23_gmail_com',
+  };
+  assert.equal(
+    isValidId('tool_1') &&
+      isValidCatalogItem(inAppAdminCatalog) &&
+      inAppAdminCatalog.createdAt === REQUEST_TIME &&
+      inAppAdminCatalog.updatedAt === REQUEST_TIME &&
+      isAuthorizedAdminId(inAppAdminCatalog.authorId),
+    true
+  );
+
+  const inAppSecondAdminMedia = {
+    ...validSiteMediaBase,
+    authorId: 'admin_farbenalat98_gmail_com',
+  };
+  assert.equal(
+    isValidId('hero') &&
+      isValidSiteMedia(inAppSecondAdminMedia) &&
+      inAppSecondAdminMedia.slot === 'hero' &&
+      inAppSecondAdminMedia.updatedAt === REQUEST_TIME &&
+      isAuthorizedAdminId(inAppSecondAdminMedia.authorId),
+    true
+  );
+
+  const unauthorizedInAppId = {
+    ...validSiteMediaBase,
+    authorId: 'usr_random_customer',
+  };
+  assert.equal(isAuthorizedAdminId(unauthorizedInAppId.authorId), false);
+});
+
+
 

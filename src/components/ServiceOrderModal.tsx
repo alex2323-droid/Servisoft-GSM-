@@ -22,6 +22,7 @@ import {
   buildWhatsAppLink,
   resolveEstimatedDeliveryTime,
 } from '../utils/catalogLogic';
+import { getDeterministicUserId } from '../utils/authLogic';
 import {
   validateServiceOrderInput,
   buildFirestoreServiceOrderPayload,
@@ -232,30 +233,34 @@ export const ServiceOrderModal: React.FC<ServiceOrderModalProps> = ({
         // continue with generated receipt
       }
 
-      // 2. Persist order to Firestore /service_orders/{orderId} for verified signed-in users
-      if (user && user.emailVerified) {
-        const firestoreDocId = sanitizeFirestoreId(finalReceipt.id || generatedId);
-        const path = `service_orders/${firestoreDocId}`;
-        const firestorePayload = buildFirestoreServiceOrderPayload(
-          user.uid,
-          finalReceipt.reference,
-          sanitized
-        );
-        try {
-          await setDoc(doc(db, 'service_orders', firestoreDocId), {
-            ...firestorePayload,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          finalReceipt = {
-            ...finalReceipt,
-            id: firestoreDocId,
-            reference: firestorePayload.reference,
-            savedToCloud: true,
-          };
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, path);
-        }
+      // 2. Persist order to Firestore /service_orders/{orderId} across Web, APK, and PC
+      const resolvedOwnerId =
+        user && user.emailVerified
+          ? user.uid
+          : getDeterministicUserId(
+              defaultAuthorName || sanitized.customerEmail || 'customer'
+            );
+      const firestoreDocId = sanitizeFirestoreId(finalReceipt.id || generatedId);
+      const path = `service_orders/${firestoreDocId}`;
+      const firestorePayload = buildFirestoreServiceOrderPayload(
+        resolvedOwnerId,
+        finalReceipt.reference,
+        sanitized
+      );
+      try {
+        await setDoc(doc(db, 'service_orders', firestoreDocId), {
+          ...firestorePayload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        finalReceipt = {
+          ...finalReceipt,
+          id: firestoreDocId,
+          reference: firestorePayload.reference,
+          savedToCloud: true,
+        };
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, path);
       }
 
       if (!reviewAuthorName.trim() && sanitized.customerEmail) {

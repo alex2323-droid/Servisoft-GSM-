@@ -33,7 +33,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { PublicUserAccount } from '../utils/authLogic';
+import { getDeterministicUserId, PublicUserAccount } from '../utils/authLogic';
 import {
   SiteConfigRecord,
   buildWhatsAppLink,
@@ -137,6 +137,12 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
 
   const uid = user?.uid ?? null;
   const emailVerified = user?.emailVerified ?? false;
+  const activeOwnerId =
+    uid && emailVerified
+      ? uid
+      : account?.username
+      ? getDeterministicUserId(account.username)
+      : null;
   const hasAnySession = Boolean(user || account);
 
   // Load server orders for username/email authenticated sessions
@@ -210,7 +216,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
 
   // Live Firestore subscriptions for user's own service_orders and service_requests
   useEffect(() => {
-    if (!authReady || !uid || !emailVerified) {
+    if (!authReady || !activeOwnerId) {
       setServiceOrders([]);
       setServiceRequests([]);
       setOrdersLoaded(true);
@@ -223,7 +229,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
 
     const ordersQuery = query(
       collection(db, 'service_orders'),
-      where('ownerId', '==', uid),
+      where('ownerId', '==', activeOwnerId),
       limit(50)
     );
 
@@ -235,7 +241,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
           return {
             id: docSnap.id,
             source: 'service_orders',
-            ownerId: String(d.ownerId || uid),
+            ownerId: String(d.ownerId || activeOwnerId),
             reference: String(d.reference || docSnap.id),
             itemId: String(d.itemId || ''),
             itemTitle: String(d.itemTitle || 'Servicio solicitado'),
@@ -261,7 +267,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
 
     const requestsQuery = query(
       collection(db, 'service_requests'),
-      where('ownerId', '==', uid),
+      where('ownerId', '==', activeOwnerId),
       limit(50)
     );
 
@@ -273,7 +279,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
           return {
             id: docSnap.id,
             source: 'service_requests',
-            ownerId: String(d.ownerId || uid),
+            ownerId: String(d.ownerId || activeOwnerId),
             reference: docSnap.id.toUpperCase(),
             itemId: 'consulta',
             itemTitle: String(d.subject || 'Consulta técnica'),
@@ -301,7 +307,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
       unsubOrders();
       unsubRequests();
     };
-  }, [authReady, uid, emailVerified]);
+  }, [authReady, activeOwnerId]);
 
   const allOrders = useMemo(() => {
     const byReference = new Map<string, FirestoreUserOrder>();
@@ -378,7 +384,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
 
   const isLoading =
     !authReady ||
-    (Boolean(uid) && (!ordersLoaded || !requestsLoaded)) ||
+    (Boolean(activeOwnerId) && (!ordersLoaded || !requestsLoaded)) ||
     (Boolean(account && authToken) && !serverOrdersLoaded);
 
   const handleGoogleConnect = async () => {
@@ -459,7 +465,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
       return;
     }
 
-    if (!uid || order.source !== 'service_orders') {
+    if (!activeOwnerId || order.source !== 'service_orders') {
       setMutatingId(null);
       return;
     }
@@ -525,7 +531,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
       return;
     }
 
-    if (!uid || order.source !== 'service_orders') {
+    if (!activeOwnerId || order.source !== 'service_orders') {
       setMutatingId(null);
       return;
     }

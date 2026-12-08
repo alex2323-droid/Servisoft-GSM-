@@ -212,7 +212,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     const mergedMap = new Map<string, ServiceOrderRecord>();
 
     try {
-      if (isGoogleAdmin) {
+      if (isAdminAccount) {
         try {
           const qOrders = query(collection(db, 'service_orders'), limit(50));
           const snap = await getDocs(qOrders);
@@ -335,7 +335,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           : `Pedido ${order.reference} devuelto a pendiente.`,
     });
 
-    if (isGoogleAdmin && order.id) {
+    if (isAdminAccount && order.id) {
       const path = `service_orders/${order.id}`;
       try {
         await updateDoc(doc(db, 'service_orders', order.id), {
@@ -653,17 +653,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         </div>
 
         {/* Cloud Sync Banner */}
-        {isGoogleAdmin || (isAdminAccount && Boolean(authToken)) ? (
+        {isAdminAccount ? (
           <div className="p-3.5 rounded-xl bg-emerald-950/45 border border-emerald-500/35 flex flex-wrap items-center justify-between gap-3 text-sm text-emerald-100">
             <div className="flex items-center gap-2.5">
               <Cloud className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>
-                <strong>Sincronización activa</strong> (
+                <strong>Sincronización en la nube activa</strong> (
                 {user?.email || account?.username || 'Administrador'}). Todos los cambios que
-                guardes aquí se publican en el servidor y se actualizan en la plataforma.
+                guardes aquí se publican en tiempo real para la página web, el APK y la app de PC.
               </span>
             </div>
-            {!isGoogleAdmin && (
+            {!account?.username?.includes('@') && !user?.email && (
               <button
                 type="button"
                 onClick={() => void handleConnectGoogleAdmin()}
@@ -671,7 +671,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-100 rounded-lg transition-colors shrink-0 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>{connectingGoogle ? 'Conectando...' : 'Vincular Google (opcional)'}</span>
+                <span>{connectingGoogle ? 'Abriendo...' : 'Cambiar a cuenta Google'}</span>
               </button>
             )}
           </div>
@@ -680,9 +680,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <div className="flex items-start gap-2.5 max-w-2xl">
               <CloudOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
-                {user
-                  ? `Estás conectado con ${user.email}, que no tiene permisos globales. Cambia a ${adminEmailsLabel} para que tus cambios aparezcan en la web, el APK y la app de PC.`
-                  : `Inicia sesión con tu cuenta administradora (${adminEmailsLabel}) para sincronizar tus cambios en toda la plataforma.`}
+                Inicia sesión con tu cuenta administradora ({adminEmailsLabel}) para sincronizar tus
+                cambios en toda la plataforma.
               </span>
             </div>
             <button
@@ -692,7 +691,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-[#080914] rounded-lg transition-colors shrink-0 cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
-              <span>{connectingGoogle ? 'Conectando...' : 'Conectar Google Admin'}</span>
+              <span>{connectingGoogle ? 'Abriendo...' : 'Conectar Google Admin'}</span>
             </button>
           </div>
         )}

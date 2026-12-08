@@ -32,6 +32,25 @@ export function isAdminUsername(username: string): boolean {
   return (ADMIN_EMAILS as readonly string[]).includes(norm);
 }
 
+export function getDeterministicUserId(username: string): string {
+  const norm = normalizeUsername(username);
+  if (norm === 'alexparababi23@gmail.com') {
+    return 'admin_alexparababi23_gmail_com';
+  }
+  if (norm === 'farbenalat98@gmail.com') {
+    return 'admin_farbenalat98_gmail_com';
+  }
+  if (norm === normalizeUsername(ADMIN_USERNAME)) {
+    return 'admin_servisoftgsm';
+  }
+  const clean = norm
+    .replace(/[^a-z0-9]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '');
+  return `usr_${clean.slice(0, 80) || 'user'}`;
+}
+
+
 export function validateUsername(username: string): AuthValidationResult {
   const trimmed = username.trim();
   if (!trimmed) {

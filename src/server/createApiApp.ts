@@ -9,6 +9,7 @@ import {
   ADMIN_USERNAME,
   PublicUserAccount,
   SessionTokenPayload,
+  getDeterministicUserId,
   hashPasswordAsync,
   isAdminUsername,
   normalizeUsername,
@@ -679,7 +680,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     }
 
     const newRecord: StoredUserRecord = {
-      id: `usr_${crypto.randomBytes(8).toString('hex')}`,
+      id: getDeterministicUserId(trimmedUsername),
       username: canonicalDisplay,
       normalizedUsername: normalized,
       role: isAdminAccount ? 'admin' : 'user',
@@ -731,7 +732,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
         return;
       }
       const adminUser: PublicUserAccount = {
-        id: `admin_${normalized.replace(/[^a-z0-9]/g, '_')}`,
+        id: getDeterministicUserId(trimmedUsername),
         username: canonicalDisplay,
         role: 'admin',
         createdAt: new Date().toISOString(),
@@ -759,7 +760,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
         }
       } else {
         match = {
-          id: `usr_${crypto.randomBytes(8).toString('hex')}`,
+          id: getDeterministicUserId(trimmedUsername),
           username: canonicalDisplay,
           normalizedUsername: normalized,
           role: isAdminAccount ? 'admin' : 'user',
@@ -776,6 +777,11 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     }
 
     const role = isAdminUsername(match.username) ? 'admin' : 'user';
+    const canonicalId = getDeterministicUserId(match.username);
+    if (match.id !== canonicalId) {
+      match.id = canonicalId;
+      saveUsersStore(users, match);
+    }
     const token = signSessionToken(
       { sub: match.id, username: match.username, role },
       SESSION_SECRET
@@ -783,7 +789,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
 
     res.json({
       token,
-      user: { ...toPublicUser(match), role },
+      user: { ...toPublicUser(match), id: match.id, role },
     });
   });
 
@@ -820,11 +826,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
         `google_oauth_${rawUid || crypto.randomBytes(12).toString('hex')}`
       );
       match = {
-        id: isAdmin
-          ? `admin_${normalized.replace(/[^a-z0-9]/g, '_')}`
-          : rawUid && /^[a-zA-Z0-9_-]{4,64}$/.test(rawUid)
-          ? `usr_g_${rawUid.slice(0, 32)}`
-          : `usr_${crypto.randomBytes(8).toString('hex')}`,
+        id: getDeterministicUserId(rawEmail),
         username: rawEmail,
         normalizedUsername: normalized,
         role: isAdmin ? 'admin' : 'user',
@@ -834,9 +836,13 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
       };
       users.push(match);
       saveUsersStore(users, match);
-    } else if (isAdmin && match.role !== 'admin') {
-      match.role = 'admin';
-      saveUsersStore(users, match);
+    } else {
+      const canonicalId = getDeterministicUserId(rawEmail);
+      if (match.id !== canonicalId || (isAdmin && match.role !== 'admin')) {
+        match.id = canonicalId;
+        if (isAdmin) match.role = 'admin';
+        saveUsersStore(users, match);
+      }
     }
 
     const role: 'admin' | 'user' = isAdmin ? 'admin' : match.role;
@@ -849,6 +855,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
       token,
       user: {
         ...toPublicUser(match),
+        id: match.id,
         role,
       },
     });
