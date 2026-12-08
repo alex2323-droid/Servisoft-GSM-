@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 
 export const ADMIN_USERNAME = 'ServisoftGSM';
-export const USERNAME_REGEX = /^[a-zA-Z0-9_.\-@]{3,40}$/;
+export const ADMIN_EMAILS = ['alexparababi23@gmail.com', 'farbenalat98@gmail.com'] as const;
+export const USERNAME_REGEX = /^[a-zA-Z0-9_.\-@]{3,80}$/;
 export const MIN_PASSWORD_LENGTH = 4;
 export const MAX_PASSWORD_LENGTH = 128;
 
@@ -24,21 +25,25 @@ export function normalizeUsername(username: string): string {
 }
 
 export function isAdminUsername(username: string): boolean {
-  return normalizeUsername(username) === normalizeUsername(ADMIN_USERNAME);
+  const norm = normalizeUsername(username);
+  if (norm === normalizeUsername(ADMIN_USERNAME)) {
+    return true;
+  }
+  return (ADMIN_EMAILS as readonly string[]).includes(norm);
 }
 
 export function validateUsername(username: string): AuthValidationResult {
   const trimmed = username.trim();
   if (!trimmed) {
-    return { valid: false, error: 'Ingresa un nombre de usuario.' };
+    return { valid: false, error: 'Ingresa un nombre de usuario o correo.' };
   }
-  if (trimmed.length < 3 || trimmed.length > 40) {
-    return { valid: false, error: 'El usuario debe tener entre 3 y 40 caracteres.' };
+  if (trimmed.length < 3 || trimmed.length > 80) {
+    return { valid: false, error: 'El usuario o correo debe tener entre 3 y 80 caracteres.' };
   }
   if (!USERNAME_REGEX.test(trimmed)) {
     return {
       valid: false,
-      error: 'El usuario solo puede contener letras, números, puntos, guiones o guion bajo.',
+      error: 'El usuario o correo solo puede contener letras, números, @, puntos, guiones o guion bajo.',
     };
   }
   return { valid: true };

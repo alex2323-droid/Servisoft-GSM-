@@ -45,9 +45,17 @@ interface StoredUserRecord extends PublicUserAccount {
   passwordHash: string;
 }
 
+interface ServerSiteMediaEntry {
+  slot: 'hero' | 'diag' | 'license';
+  imageData: string;
+  altText: string;
+  isCustom: boolean;
+}
+
 interface CatalogStoreData {
   catalogItems: CatalogItemRecord[];
   siteConfig: SiteConfigRecord;
+  siteMedia?: Partial<Record<'hero' | 'diag' | 'license', ServerSiteMediaEntry>>;
   updatedAt: string;
 }
 
@@ -305,6 +313,8 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
           siteConfig: parsed.siteConfig
             ? { ...INITIAL_SITE_CONFIG, ...parsed.siteConfig }
             : INITIAL_SITE_CONFIG,
+          siteMedia:
+            parsed.siteMedia && typeof parsed.siteMedia === 'object' ? parsed.siteMedia : {},
           updatedAt:
             typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
         };
@@ -317,6 +327,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     const initial: CatalogStoreData = {
       catalogItems: INITIAL_CATALOG_ITEMS,
       siteConfig: INITIAL_SITE_CONFIG,
+      siteMedia: {},
       updatedAt: new Date().toISOString(),
     };
     catalogMemoryCache = initial;
@@ -530,6 +541,8 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     const normalized = normalizeUsername(trimmedUsername);
     const users = loadUsersStore();
     const isAdminAccount = isAdminUsername(trimmedUsername);
+    const canonicalDisplay =
+      normalized === normalizeUsername(ADMIN_USERNAME) ? ADMIN_USERNAME : trimmedUsername;
     const adminEnvPass = getAdminEnvPassword();
 
     if (isAdminAccount && adminEnvPass.length > 0) {
@@ -540,8 +553,8 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
         return;
       }
       const adminUser: PublicUserAccount = {
-        id: 'admin_servisoftgsm',
-        username: ADMIN_USERNAME,
+        id: `admin_${normalized.replace(/[^a-z0-9]/g, '_')}`,
+        username: canonicalDisplay,
         role: 'admin',
         createdAt: new Date().toISOString(),
       };
@@ -576,7 +589,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     const { salt, hash } = hashPassword(rawPassword);
     const newRecord: StoredUserRecord = {
       id: `usr_${crypto.randomBytes(8).toString('hex')}`,
-      username: isAdminAccount ? ADMIN_USERNAME : trimmedUsername,
+      username: canonicalDisplay,
       normalizedUsername: normalized,
       role: isAdminAccount ? 'admin' : 'user',
       salt,
@@ -617,6 +630,8 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
     const trimmedUsername = rawUsername.trim();
     const normalized = normalizeUsername(trimmedUsername);
     const isAdminAccount = isAdminUsername(trimmedUsername);
+    const canonicalDisplay =
+      normalized === normalizeUsername(ADMIN_USERNAME) ? ADMIN_USERNAME : trimmedUsername;
     const adminEnvPass = getAdminEnvPassword();
 
     if (isAdminAccount && adminEnvPass.length > 0) {
@@ -625,8 +640,8 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
         return;
       }
       const adminUser: PublicUserAccount = {
-        id: 'admin_servisoftgsm',
-        username: ADMIN_USERNAME,
+        id: `admin_${normalized.replace(/[^a-z0-9]/g, '_')}`,
+        username: canonicalDisplay,
         role: 'admin',
         createdAt: new Date().toISOString(),
       };
@@ -646,7 +661,7 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
       const { salt, hash } = hashPassword(rawPassword);
       match = {
         id: `usr_${crypto.randomBytes(8).toString('hex')}`,
-        username: isAdminAccount ? ADMIN_USERNAME : trimmedUsername,
+        username: canonicalDisplay,
         normalizedUsername: normalized,
         role: isAdminAccount ? 'admin' : 'user',
         salt,
@@ -814,6 +829,61 @@ export function createApiApp(rootDir: string = process.cwd()): Express {
 
     res.json({
       siteConfig: store.siteConfig,
+      updatedAt: store.updatedAt,
+    });
+  });
+
+  app.put('/api/site-media', requireAdmin, (req, res) => {
+    const body = req.body || {};
+    const slot = body.slot;
+    if (slot !== 'hero' && slot !== 'diag' && slot !== 'license') {
+      res.status(400).json({ error: 'Espacio de imagen inválido.' });
+      return;
+    }
+    const imageData = typeof body.imageData === 'string' ? body.imageData.trim() : '';
+    if (imageData.length < 10 || imageData.length > 350_000) {
+      res.status(400).json({ error: 'La imagen seleccionada excede el tamaño permitido.' });
+      return;
+    }
+    const altText =
+      typeof body.altText === 'string' && body.altText.trim().length >= 2
+        ? body.altText.trim().slice(0, 140)
+        : 'Imagen de muestra Servisoft GSM';
+
+    const store = loadCatalogStore();
+    store.siteMedia = {
+      ...(store.siteMedia || {}),
+      [slot]: {
+        slot,
+        imageData,
+        altText,
+        isCustom: true,
+      },
+    };
+    store.updatedAt = new Date().toISOString();
+    saveCatalogStore(store);
+
+    res.json({
+      siteMedia: store.siteMedia,
+      updatedAt: store.updatedAt,
+    });
+  });
+
+  app.delete('/api/site-media/:slot', requireAdmin, (req, res) => {
+    const slot = String(req.params.slot || '');
+    if (slot !== 'hero' && slot !== 'diag' && slot !== 'license') {
+      res.status(400).json({ error: 'Espacio de imagen inválido.' });
+      return;
+    }
+    const store = loadCatalogStore();
+    if (store.siteMedia && slot in store.siteMedia) {
+      delete store.siteMedia[slot as 'hero' | 'diag' | 'license'];
+    }
+    store.updatedAt = new Date().toISOString();
+    saveCatalogStore(store);
+
+    res.json({
+      siteMedia: store.siteMedia || {},
       updatedAt: store.updatedAt,
     });
   });

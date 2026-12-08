@@ -11,10 +11,12 @@ import {
   verifySessionToken,
 } from './authLogic';
 
-test('isAdminUsername identifies ServisoftGSM case-insensitively and rejects other users', () => {
+test('isAdminUsername identifies ServisoftGSM and authorized admin emails case-insensitively and rejects other users', () => {
   assert.equal(isAdminUsername(ADMIN_USERNAME), true);
   assert.equal(isAdminUsername('servisoftgsm'), true);
   assert.equal(isAdminUsername('  SERVISOFTGSM '), true);
+  assert.equal(isAdminUsername('alexparababi23@gmail.com'), true);
+  assert.equal(isAdminUsername('FARBENALAT98@GMAIL.COM'), true);
   assert.equal(isAdminUsername('tecnico01'), false);
   assert.equal(isAdminUsername('ServisoftGSM2'), false);
 });

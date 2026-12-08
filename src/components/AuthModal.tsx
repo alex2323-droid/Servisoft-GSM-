@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, Lock, User, AlertCircle, CheckCircle2 } from 'lucide-react';
 import {
   ADMIN_USERNAME,
+  isAdminUsername,
   MIN_PASSWORD_LENGTH,
   PublicUserAccount,
 } from '../utils/authLogic';
@@ -94,7 +95,9 @@ async function authenticateWithLocalVault(
   password: string
 ): Promise<{ ok: boolean; token?: string; user?: PublicUserAccount; error?: string }> {
   const norm = trimmedUser.toLowerCase();
-  const isAdmin = norm === ADMIN_USERNAME.toLowerCase();
+  const isAdmin = isAdminUsername(trimmedUser);
+  const canonicalDisplay =
+    norm === ADMIN_USERNAME.toLowerCase() ? ADMIN_USERNAME : trimmedUser;
   const digest = await computePasswordDigest(norm, password);
   const vault = loadLocalVault();
   const existing = vault.find((u) => u.normalizedUsername === norm);
@@ -106,7 +109,7 @@ async function authenticateWithLocalVault(
     const role: 'admin' | 'user' = isAdmin ? 'admin' : existing.role;
     const publicUser: PublicUserAccount = {
       id: existing.id,
-      username: isAdmin ? ADMIN_USERNAME : existing.username,
+      username: isAdmin ? canonicalDisplay : existing.username,
       role,
       createdAt: existing.createdAt,
     };
@@ -118,8 +121,8 @@ async function authenticateWithLocalVault(
   }
 
   const createdUser: LocalVaultUser = {
-    id: isAdmin ? 'admin_servisoftgsm' : `usr_${Date.now().toString(36)}`,
-    username: isAdmin ? ADMIN_USERNAME : trimmedUser,
+    id: isAdmin ? `admin_${norm.replace(/[^a-z0-9]/g, '_')}` : `usr_${Date.now().toString(36)}`,
+    username: canonicalDisplay,
     normalizedUsername: norm,
     role: isAdmin ? 'admin' : 'user',
     passwordDigest: digest,

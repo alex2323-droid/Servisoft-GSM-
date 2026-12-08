@@ -37,11 +37,8 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import {
-  getRedirectResult,
-  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   User,
 } from 'firebase/auth';
@@ -60,11 +57,14 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
+  browserPopupRedirectResolver,
   CANONICAL_WEB_ORIGIN,
   db,
+  googleProvider,
   handleFirestoreError,
   isTemporaryVercelPreviewHost,
   OperationType,
+  prewarmGooglePopupResolver,
 } from './firebase';
 import {
   INITIAL_CATALOG_ITEMS,
@@ -515,7 +515,7 @@ export function ServisoftApp() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Load initial catalog & site config fallback from server store only if cloud Firestore hasn't delivered yet
+  // Load initial catalog, site config & site media fallback from server store only if cloud Firestore hasn't delivered yet
   useEffect(() => {
     let cancelled = false;
     fetch('/api/catalog')
@@ -525,6 +525,17 @@ export function ServisoftApp() {
           data: {
             catalogItems?: CatalogItemRecord[];
             siteConfig?: SiteConfigRecord;
+            siteMedia?: Partial<
+              Record<
+                SiteMediaSlot,
+                {
+                  slot: SiteMediaSlot;
+                  imageData: string;
+                  altText: string;
+                  isCustom: boolean;
+                }
+              >
+            >;
           } | null
         ) => {
           if (cancelled || !data) return;
@@ -538,6 +549,28 @@ export function ServisoftApp() {
           if (!cloudConfigLoadedRef.current && data.siteConfig) {
             setSiteConfig((prev) => ({ ...prev, ...data.siteConfig }));
           }
+          if (data.siteMedia && typeof data.siteMedia === 'object') {
+            setSiteMedia((prev) => {
+              const next: SiteMediaMap = { ...prev };
+              for (const slot of ['hero', 'diag', 'license'] as SiteMediaSlot[]) {
+                const entry = data.siteMedia?.[slot];
+                if (
+                  entry &&
+                  typeof entry.imageData === 'string' &&
+                  entry.imageData.length >= 10 &&
+                  !prev[slot].isCustom
+                ) {
+                  next[slot] = {
+                    slot,
+                    imageData: entry.imageData,
+                    altText: entry.altText || DEFAULT_SITE_MEDIA[slot].altText,
+                    isCustom: true,
+                  };
+                }
+              }
+              return next;
+            });
+          }
         }
       )
       .catch(() => {});
@@ -546,18 +579,9 @@ export function ServisoftApp() {
     };
   }, []);
 
-  // Track Firebase Auth State & redirect results (for mobile/WebView fallback)
+  // Track Firebase Auth State & pre-warm popup resolver
   useEffect(() => {
-    getRedirectResult(auth)
-      .then((result) => {
-        if (result?.user) {
-          setUser(result.user);
-          setIsAuthModalOpen(false);
-        }
-      })
-      .catch(() => {
-        // Ignore stale redirect errors on browsers with partitioned storage
-      });
+    prewarmGooglePopupResolver();
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
@@ -769,11 +793,8 @@ export function ServisoftApp() {
     }
     googleSignInLastTapRef.current = now;
 
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-
     try {
-      await signInWithPopup(auth, provider);
+      await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
     } catch (err: unknown) {
       const code =
         err && typeof err === 'object' && 'code' in err
@@ -788,25 +809,20 @@ export function ServisoftApp() {
         code === 'auth/popup-blocked' ||
         code === 'auth/operation-not-supported-in-this-environment'
       ) {
-        const isEmbeddedIframe = typeof window !== 'undefined' && window.self !== window.top;
-        if (!isEmbeddedIframe) {
-          await signInWithRedirect(auth, provider);
-          return;
-        }
         throw new Error(
-          'Tu navegador bloqueó la ventana de Google. Permite ventanas emergentes o entra con usuario y contraseña.'
+          'Tu navegador bloqueó la ventana emergente de Google. Activa las ventanas emergentes para este sitio o entra directamente con tu usuario o correo y contraseña arriba.'
         );
       }
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         throw new Error(
-          'La ventana de Google se cerró antes de completar el acceso. Inténtalo de nuevo o entra con tu usuario y contraseña.'
+          'La ventana de Google se cerró antes de completar el acceso. Inténtalo de nuevo o entra con tu usuario o correo y contraseña.'
         );
       }
       if (code === 'auth/network-request-failed') {
         throw new Error('Error de conexión. Revisa tu acceso a Internet e inténtalo de nuevo.');
       }
       throw new Error(
-        'No se pudo completar el inicio de sesión con Google. Inténtalo de nuevo o entra con tu usuario y contraseña.'
+        'No se pudo completar el inicio de sesión con Google. Inténtalo de nuevo o entra con tu usuario o correo y contraseña arriba.'
       );
     } finally {
       googleSignInLastTapRef.current = 0;
@@ -840,6 +856,7 @@ export function ServisoftApp() {
       return next;
     });
 
+    let apiSynced = false;
     if (authToken) {
       try {
         const res = await fetch('/api/catalog', {
@@ -853,6 +870,7 @@ export function ServisoftApp() {
 
         const data = await res.json().catch(() => ({}));
         if (res.ok && Array.isArray(data.catalogItems)) {
+          apiSynced = true;
           setCatalogItems(data.catalogItems);
           try {
             localStorage.setItem('servisoft_catalog_items_v1', JSON.stringify(data.catalogItems));
@@ -905,7 +923,7 @@ export function ServisoftApp() {
       }
     }
 
-    return { syncedToCloud: false };
+    return { syncedToCloud: apiSynced };
   };
 
   const handleDeleteCatalogItem = async (itemId: string): Promise<{ syncedToCloud: boolean }> => {
@@ -923,6 +941,7 @@ export function ServisoftApp() {
       return next;
     });
 
+    let apiSynced = false;
     if (authToken) {
       try {
         const res = await fetch(`/api/catalog/${encodeURIComponent(itemId)}`, {
@@ -933,6 +952,7 @@ export function ServisoftApp() {
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && Array.isArray(data.catalogItems)) {
+          apiSynced = true;
           setCatalogItems(data.catalogItems);
           try {
             localStorage.setItem('servisoft_catalog_items_v1', JSON.stringify(data.catalogItems));
@@ -955,7 +975,7 @@ export function ServisoftApp() {
       }
     }
 
-    return { syncedToCloud: false };
+    return { syncedToCloud: apiSynced };
   };
 
   const handleSaveSiteConfig = async (
@@ -972,6 +992,7 @@ export function ServisoftApp() {
       // ignore
     }
 
+    let apiSynced = false;
     if (authToken) {
       try {
         const res = await fetch('/api/site-config', {
@@ -984,6 +1005,7 @@ export function ServisoftApp() {
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.siteConfig) {
+          apiSynced = true;
           setSiteConfig((prev) => ({ ...prev, ...data.siteConfig }));
           try {
             localStorage.setItem('servisoft_site_config_v1', JSON.stringify(data.siteConfig));
@@ -1017,7 +1039,7 @@ export function ServisoftApp() {
       }
     }
 
-    return { syncedToCloud: false };
+    return { syncedToCloud: apiSynced };
   };
 
   const handleSaveSiteMedia = async (
@@ -1057,6 +1079,29 @@ export function ServisoftApp() {
     if (slot === 'diag') setDiagImgFailed(false);
     if (slot === 'license') setLicImgFailed(false);
 
+    let apiSynced = false;
+    if (authToken) {
+      try {
+        const res = await fetch('/api/site-media', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({
+            slot,
+            imageData: cleanData,
+            altText: cleanAlt,
+          }),
+        });
+        if (res.ok) {
+          apiSynced = true;
+        }
+      } catch {
+        // local media already updated
+      }
+    }
+
     if (isGoogleAdmin && user) {
       const path = `site_media/${slot}`;
       try {
@@ -1074,7 +1119,7 @@ export function ServisoftApp() {
       }
     }
 
-    return { syncedToCloud: false };
+    return { syncedToCloud: apiSynced };
   };
 
   const handleResetSiteMedia = async (
@@ -1100,6 +1145,23 @@ export function ServisoftApp() {
     if (slot === 'diag') setDiagImgFailed(false);
     if (slot === 'license') setLicImgFailed(false);
 
+    let apiSynced = false;
+    if (authToken) {
+      try {
+        const res = await fetch(`/api/site-media/${encodeURIComponent(slot)}`, {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
+        });
+        if (res.ok) {
+          apiSynced = true;
+        }
+      } catch {
+        // local media already updated
+      }
+    }
+
     if (isGoogleAdmin) {
       const path = `site_media/${slot}`;
       try {
@@ -1110,7 +1172,7 @@ export function ServisoftApp() {
       }
     }
 
-    return { syncedToCloud: false };
+    return { syncedToCloud: apiSynced };
   };
 
   const handleContactSubmit = async (e: React.FormEvent) => {

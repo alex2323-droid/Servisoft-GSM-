@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   getAuth,
   GoogleAuthProvider,
   setPersistence,
@@ -21,7 +22,26 @@ export const auth = getAuth(app);
 setPersistence(auth, browserLocalPersistence).catch(() => {
   // Keep default persistence if browser storage is restricted
 });
+
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export function prewarmGooglePopupResolver(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  try {
+    const resolver = browserPopupRedirectResolver as unknown as {
+      _initialize?: (authInstance: typeof auth) => Promise<unknown>;
+    };
+    if (typeof resolver._initialize === 'function') {
+      resolver._initialize(auth).catch(() => {});
+    }
+  } catch {
+    // ignore prewarm error
+  }
+}
+
+prewarmGooglePopupResolver();
+export { browserPopupRedirectResolver };
 
 export enum OperationType {
   CREATE = 'create',
